@@ -8,7 +8,7 @@ Start with the [guide index](../index.md), [installation and bootstrap guide](..
 
 This page was generated on 2026-11-28 from [model.mjs](../../../model.mjs), [model-diagnostics.mjs](../../../model-diagnostics.mjs), [config.mjs](../../../config.mjs), [runtime.mjs](../../../runtime.mjs), and [server.mjs](../../../server.mjs). Installation details were checked against [scripts/setup.mjs](../../../scripts/setup.mjs), [bootstrap.py](../../../bootstrap.py), [project-profile.mjs](../../../project-profile.mjs), and the [portable release design](../../portable-release-design.md). The source was reconciled against commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. See [source fingerprints and verification limits](../source_snapshot.md).
 
-This documentation change did not execute installation, provider requests, Lima isolation, or desktop acceptance. Platform support described below is a source/design contract, not a passing operating-system test result.
+The optional response-format path below was reconciled against `7986c41` on 2026-11-29. Other sections retain their earlier review scope. This documentation edit did not execute installation, provider requests, Lima isolation or desktop acceptance; see the [acceptance record](../../acceptance.md) for separately executed results.
 
 ## 1. Prepare the installation and enter your own key
 
@@ -59,6 +59,8 @@ Open the Workbench URL printed by setup, confirm the intended project, and creat
 | Timeout | 240000 ms. A caller cancellation signal is combined with this timeout. |
 
 `completion()` itself does not clamp token limits or validate effort/tool-choice options; the session endpoint supplies the user-facing settings checks. It always requests model `agentaus.v1`, `stream: false`, and `system_prompt_overwrite: true`. The endpoint is fixed in config as `https://agentaus.com.au/api/v1/chat/completions`; this source provides no endpoint/model environment override.
+
+`completion()` also accepts an optional `responseFormat` value and forwards it as `response_format` only when supplied. The native-image caller uses this path for a strict seven-field schema tied to the exact capture, image digest, display and eligible native target IDs, while retaining `agentaus_image_analyse` and required tool choice. The provider documents [JSON-schema response formatting](https://agentaus.com.au/eng/docs/developers/chat-completions-api#response_format). Ordinary coding calls omit this option and retain their existing wire format. Transport forwarding does not validate the analysis: the [desktop observation contract](../authorized_execution_and_evidence/desktop_observation_and_authorization.md#structured-native-image-response) separately rejects malformed JSON, identity/target mismatches and boxes outside the image before accepting an observation.
 
 A small output budget can truncate a response. If the runtime reports a truncated tool call, continue with a smaller change, as the error directs. Increasing the output limit does not repair malformed responses or grant tools permission.
 
@@ -196,6 +198,6 @@ For gateway authentication, port routing, status and response behavior, use the 
 
 ## Documentation checks
 
-Local links, section anchors, fenced blocks, required content and recorded source fingerprints were checked after writing. The three Mermaid diagrams received syntax review against the requested label/message rules. Mermaid rendering validation was unavailable because no local `mmdc` executable or validator tool was available. Application and platform acceptance remain unexecuted as described above.
+Local links, section anchors, fenced blocks, required content and recorded source fingerprints were checked after writing. The three Mermaid diagrams received syntax review against the requested label/message rules. Mermaid rendering validation was unavailable because no local `mmdc` executable or validator tool was available. These documentation checks do not add application or platform acceptance; separately executed results retain their own revision and scope.
 
 Current installation and executed test evidence: [acceptance record](../../acceptance.md).

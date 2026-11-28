@@ -37,6 +37,14 @@ Keep the visible foreground window fully on the primary display. Windows uses DW
 
 Administrator/UAC secure desktops, locked sessions and controls without accessibility metadata are unsupported. Run the workbench and ordinary target applications under the same Windows user. The adapter does not elevate privileges or grant OS permissions.
 
+## Structured image analysis
+
+Native observation keeps the provider's `agentaus_image_analyse` feature and requests a strict JSON-schema response with seven closed fields: `version`, `captureID`, `imageSHA256`, `displayID`, `summary`, `targets` and `visionCandidates`. The schema fixes the version and exact capture/image/display identity, permits only eligible enabled, unprotected native target IDs, and bounds text, arrays and box components. If no native target is eligible, the selected-target array must be empty. See the provider's [response-format contract](https://agentaus.com.au/eng/docs/developers/chat-completions-api#response_format).
+
+The prompt requires every informational box to remain fully inside the image: nonnegative `x`/`y`, positive width/height, `x + width <= image.pixelWidth` and `y + height <= image.pixelHeight`. The validator still checks these conditions, exact identity, closed fields and unique eligible targets after the provider responds. Prose, Markdown fences, trailing text and invalid geometry remain refused. Vision-only boxes cannot authorize input; selected native accessibility targets remain required.
+
+A rejected analysis returns `errorStage: "image_analysis_invalid"` and a fixed `analysisRejectionCode`, such as `response_json_invalid`, `capture_identity_mismatch`, `target_selection_invalid` or `vision_geometry_invalid`, without provider response text. Transport failure, observation acceptance failure and verification-state write failure use distinct stages. An invalid observation grants no action authority. The bounded [probe summary](../docs/evidence/desktop-image-format-review-20261129.json) records response-format checks; complete repaired-source acceptance is still pending in the [acceptance record](../docs/acceptance.md#provisional-feedback-repair-checks--2026-11-29).
+
 ## Exact human text
 
 For a task that directly asks to type supplied text unchanged, a separate Agentaus review runs before capture. It receives controller-recorded human instructions and returns a scope plus source-event and UTF-16 span positions. It never regenerates the selected text. The controller checks the source hash and Unicode boundaries, then copies the selected source itself, preserving its characters, spaces and line endings.

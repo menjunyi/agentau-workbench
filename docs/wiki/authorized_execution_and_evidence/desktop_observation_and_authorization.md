@@ -122,6 +122,25 @@ For example: “Observe the neutral editor window, identify its focused text fie
 
 These are agent tool arguments, not settings a user must enter manually. Raw coordinates and caller-supplied accessibility paths are rejected. The controller derives target centers from native geometry; serialized authorization contains target provenance rather than an arbitrary coordinate API.
 
+### Structured native-image response
+
+[`buildImageAnalysisRequest`](../../../observation-contract.mjs) retains the `agentaus_image_analyse` native image feature and requires one strict `json_schema` response. Its seven required fields are `version`, `captureID`, `imageSHA256`, `displayID`, `summary`, `targets` and `visionCandidates`; every object is closed. Version and capture/image/display identity are exact enums. Selected target IDs are restricted to the supplied enabled, unprotected native targets, or an empty array when none are eligible. Text and array sizes and individual box components are bounded. The provider documents this wire option under [response_format](https://agentaus.com.au/eng/docs/developers/chat-completions-api#response_format).
+
+The request explicitly requires fully visible image boxes with `x >= 0`, `y >= 0`, positive width/height, `x + width <= image.pixelWidth` and `y + height <= image.pixelHeight`. An uncertain box can be omitted; an empty `visionCandidates` array is valid. The response validator independently retains complete-box containment, exact identity, closed-field and unique eligible-target checks. It accepts no prose, Markdown wrapper or trailing text. A structured response can still be semantically wrong or fail geometry validation. Vision-only regions remain informational and never establish input authority.
+
+The tools adapter forwards this request's `response_format` through the model transport's optional `responseFormat` argument. Ordinary coding calls omit it. A rejected response exposes only a fixed `analysisRejectionCode`, not provider text:
+
+| Rejection code | Failed check |
+| --- | --- |
+| `request_context_invalid`, `request_expired` | Matching live observation request or freshness |
+| `response_envelope_invalid` | One complete assistant choice, finish reason `stop`, no returned tool call |
+| `response_json_invalid`, `response_schema_invalid` | One bounded JSON object, unique keys and closed fields |
+| `capture_identity_mismatch` | Exact version, capture ID, image digest and display ID |
+| `target_selection_invalid` | Unique, observed, enabled and unprotected native target IDs |
+| `vision_geometry_invalid` | Valid nonempty boxes wholly inside the image |
+
+`image_analysis_invalid` is separate from transport failure, `observation_acceptance_invalid` and `desktop_verification_record_unavailable`. Any failure invalidates the observation lease. The [sanitized image probe receipt](../../evidence/desktop-image-format-review-20261129.json) and [provisional acceptance record](../../acceptance.md#provisional-feedback-repair-checks--2026-11-29) distinguish format diagnostics from live observation acceptance and native input.
+
 ### Direct human-literal text
 
 Before capture, [`desktop-text-contract.mjs`](../../../desktop-text-contract.mjs) asks the configured Agentaus provider to classify the current human text-entry task. This review receives verified controller-recorded human events, without assistant plans, screen contents or tool output. It returns only a scope and integer source-event/UTF-16 span positions. The controller verifies the source hash, redaction status, available source index and complete Unicode boundaries, then copies the selected source itself. It preserves the admitted characters, spaces and line endings without asking the model to regenerate them.
@@ -233,7 +252,9 @@ Known capture failures retain a fixed, allowlisted reason and recovery guidance 
 | `desktop_locked` | Unlock the ordinary desktop and bring the target window to the front, then observe again |
 | `desktop_verification_required` | Run a real new observation after the latest input, or report the unresolved work with `blocked`/`needs_input` |
 | `native_result_invalid` | Check image/metadata bounds and supported primary-display geometry |
-| `image_analysis_unavailable` or `image_analysis_invalid` | Check provider/key diagnostics; incomplete or mismatched analysis creates no authority |
+| `image_analysis_unavailable` | Check bounded provider/key diagnostics; a failed request creates no authority |
+| `image_analysis_invalid` | Inspect the fixed `analysisRejectionCode`; malformed, mismatched or out-of-image analysis remains refused |
+| `observation_acceptance_invalid` or `desktop_verification_record_unavailable` | Obtain a new observation after resolving freshness or private-state persistence; pending verification remains intact |
 | Zero selected targets | Use an app/control exposing accessibility metadata; a vision box cannot substitute |
 | Obsolete observation, changed target or focus | Bring the intended window into place and observe again |
 | Another operation still running | Wait or Stop the owning task, then obtain a new observation |
