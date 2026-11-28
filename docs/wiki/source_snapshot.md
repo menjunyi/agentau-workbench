@@ -94,3 +94,13 @@ This table describes the current campaign implementation. The historical platfor
 | --- | --- |
 | [bootstrap.py](../../bootstrap.py) | `0db4e6d882cf60c89b8838b3937175126654f85c77c300a60e45e92ca1cc5f14` |
 | [scripts/start.py](../../scripts/start.py) | `cc50f604ac9595ad2b8805f52e4eb462624f9cd149028b6781b8fb2060185240` |
+
+## Local Fieldnote bridge fingerprints
+
+| Source | SHA-256 |
+| --- | --- |
+| [server.mjs](../../server.mjs) | `70ae95565c2fba91340bb98f5ac7ba9ff565bededa715496bf1ad375e61ac8fe` |
+| [runtime.mjs](../../runtime.mjs) | `00c8892ee44fdcf28aa69892484a9c0ad53e26603883854e11d288ecfa36d785` |
+| [tests/runtime-integration-review.test.mjs](../../tests/runtime-integration-review.test.mjs) | `69ea0d3cd3af7e9560a2b9bbf00832e699d2eb99a2c387ae0be2d90a09180bc9` |
+| [tests/maintenance-gate-review.test.mjs](../../tests/maintenance-gate-review.test.mjs) | `15e4ba9c2b555fce7135fac07c8214dd3a5791259865a52e7fb082845bb50efa` |
+| [tests/fieldnote-bridge-smoke.mjs](../../tests/fieldnote-bridge-smoke.mjs) | `81414f0aeba468e858dc7d3366d6e56886b87f42e43f86427be79953c4230a4c` |

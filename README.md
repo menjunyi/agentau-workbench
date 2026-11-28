@@ -146,6 +146,14 @@ Open [http://127.0.0.1:8820](http://127.0.0.1:8820), or your selected port. Crea
 
 Changes are local. Review your Git diff and commit/push through your normal Git workflow. The VM shell has restricted network access and is not a GitHub publishing service.
 
+## Local Fieldnote bridge
+
+A Fieldnote backend on the same host can submit Telegram reply jobs to the
+existing Agent runtime. Set `FIELDNOTE_HARNESS_PROJECT_ID` to this installation's
+profile ID and `FIELDNOTE_HARNESS_TOKEN` to an owner-provided service token
+shared with Fieldnote. Keep the controller on loopback. See the
+[bridge API and execution limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#local-fieldnote-jobs).
+
 ## Verified campaign demo
 
 Open **Verified campaign · Little Fern Workshop** in a session. Start with the

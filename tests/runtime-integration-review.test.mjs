@@ -84,6 +84,31 @@ await test("runtime persists tool results and explicit finish using only mock co
   assert.equal(responses.length, 0);
 });
 
+await test("Fieldnote runs through the Agent journal with a restricted finish tool", async () => {
+  const s = runtime.createSession({ key: "a".repeat(64), deadline: Date.now() + 10000 });
+  const question = JSON.stringify({ question: "What is the booking limit?", facts: { limit: "Eight guests" } });
+  responses = [
+    (options) => {
+      const request = JSON.parse(options.body);
+      assert.deepEqual(request.tools.map(({ function: tool }) => tool.name), ["finish_turn"]);
+      assert.equal(request.messages[1].content, question);
+      return response(tools([call("denied", "write_file", {
+        path: "forbidden-fieldnote.txt", content: "Unexpected write",
+      })]));
+    },
+    tools([call("finish-fieldnote", "finish_turn", {
+      status: "completed_increment", summary: "We can accommodate up to eight guests.",
+      artifacts: [], checks: [], remaining: [],
+    })]),
+  ];
+  runtime.start(s, question);
+  await until(() => runtime.activeSessionCount() === 0);
+  assert.equal(s.events.find(({ type }) => type === "completion").detail.summary,
+    "We can accommodate up to eight guests.");
+  assert.match(s.events.find(({ type, detail }) => type === "tool_result" && detail.id === "denied").detail.result.error, /tool/i);
+  assert.equal(fs.existsSync(path.join(WORKSPACE, "forbidden-fieldnote.txt")), false);
+});
+
 await test("verified campaign uses tool-free Agentaus requests and persists local repair", async () => {
   const s = runtime.createSession();
   const { STATE } = await fixture.import("config.mjs");

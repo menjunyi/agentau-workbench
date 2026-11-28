@@ -88,3 +88,37 @@ judgment is retained in history and rejected for the current version.
 Interactive browser and live provider review were not exercised.
 Native Linux X11 prerequisites remain unavailable, as do native macOS and
 Windows checks on this host.
+
+## Local Telegram–Fieldnote bridge
+
+- Harness `npm run check` passed for 64 JavaScript modules; `npm test`
+  reported 97 passed, 8 skipped and no failures. The offline provider tests
+  exercise HTTP authorization, idempotent submission, completion lookup and
+  tool allowlisting through the existing Agent loop and journal.
+- Fieldnote `npm run check` passed; `npm test` reported 9 passed.
+  `python3 -B tests/telegram-queue.test.py` passed 2 tests. Test doubles
+  exercise group binding, confirmed facts, asynchronous polling, restart
+  deduplication and a reply to the original Telegram message.
+- Real Telegram group and live Agentaus end-to-end acceptance were not run.
+  Linux X11 prerequisites were unavailable on this host. Native Windows and
+  macOS checks were unavailable on this Linux host.
+
+The cross-repository smoke test was also run against both local checkouts
+using actual loopback HTTP listeners, the real Python queue, the Harness
+Agent runtime, synthetic project attestation, and simulated model and
+Telegram responses. It recorded one model request, one completion event,
+and one reply to fixture message 54 despite duplicate enqueue and reopening
+the queue. Stopping the fixture Harness produced one failure reply to
+fixture message 56. No installed profiles, credentials, or live Telegram
+messages were used. The subsequent syntax check passed for 65 modules and
+the full Harness suite reported 97 passing and 8 skipped.
+
+### Live local Telegram success
+
+A real Telegram test-group command was received by the Python Bot and first
+returned the missing-confirmed-facts notice. After the operator confirmed
+English booking facts in the linked Fieldnote business and sent a new command,
+the Bot replied to the original message with the eight-guest limit. Read-only
+lookup matched the delivered Telegram job to the authenticated Harness job
+receipt and its recorded `finish_turn` completion. The live Harness outage
+case remains unverified; the cross-repository smoke test covered that case.

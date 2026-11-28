@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -77,8 +78,53 @@ async function body(req) {
 }
 function session(id) {
   const s = sessions.get(id);
-  if (!s) throw Error("Session not found");
+  if (!s || s.fieldnote) throw Error("Session not found");
   return s;
+}
+function fieldnoteResult(s) {
+  const done = s.events.findLast((event) => event.type === "completion")?.detail;
+  const status = s.status === "idle" && done?.status === "completed_increment" ? "completed"
+    : s.status === "idle" && done?.status === "needs_input" ? "needs_input"
+    : ["running", "waiting", "tool"].includes(s.status) ? "running"
+    : s.status === "idle" ? "interrupted" : s.status;
+  return {
+    jobId: s.fieldnote.key, sessionId: s.id, status,
+    ...(["completed", "needs_input"].includes(status) ? { reply: done.summary.slice(0, 3900) } : {}),
+  };
+}
+async function fieldnote(req, res, pathname) {
+  const token = process.env.FIELDNOTE_HARNESS_TOKEN;
+  if (!token || process.env.FIELDNOTE_HARNESS_PROJECT_ID !== PROJECT.profileID)
+    return json(res, 503, { error: "fieldnote_unavailable" });
+  const supplied = Buffer.from(req.headers.authorization || "");
+  const expected = Buffer.from("Bearer " + token);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
+    return json(res, 401, { error: "unauthorized" });
+  const lookup = (key) => [...sessions.values()].find((s) => s.fieldnote?.key === key);
+  const match = pathname.match(/^\/api\/fieldnote\/jobs\/([a-f0-9]{64})$/);
+  if (match && req.method === "GET") {
+    const found = lookup(match[1]);
+    return found ? json(res, 200, fieldnoteResult(found)) : json(res, 404, { error: "job_not_found" });
+  }
+  if (pathname !== "/api/fieldnote/jobs" || req.method !== "POST")
+    return json(res, 404, { error: "not_found" });
+  const { key, question, facts } = await body(req);
+  if (typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key)
+    || typeof question !== "string" || !question.trim() || question.length > 2000
+    || !facts || typeof facts !== "object" || Array.isArray(facts)
+    || !Object.keys(facts).length || Object.values(facts).some((value) => typeof value !== "string"))
+    return json(res, 400, { error: "invalid_task" });
+  const prompt = JSON.stringify({ question, facts });
+  if (prompt.length > 16000) return json(res, 400, { error: "task_too_large" });
+  const digest = createHash("sha256").update(prompt).digest("hex");
+  const prior = lookup(key);
+  if (prior) return prior.fieldnote.digest === digest
+    ? json(res, 202, fieldnoteResult(prior)) : json(res, 409, { error: "task_conflict" });
+  if (!API_KEY) return json(res, 503, { error: "provider_unavailable" });
+  const s = createSession({ key, digest, deadline: Date.now() + 300000 });
+  s.settings = { maxTokens: 2048, effort: "none", maxSteps: 4 };
+  start(s, prompt);
+  return json(res, 202, fieldnoteResult(s));
 }
 const handler = async (req, res) => {
   let trackedGateway = false;
@@ -112,6 +158,7 @@ const handler = async (req, res) => {
       return json(res, 503, {
         error: "The workbench is undergoing maintenance. Saved sessions remain available; continue after maintenance.",
       });
+    if (url.pathname.startsWith("/api/fieldnote/")) return await fieldnote(req, res, url.pathname);
     if (url.pathname === "/healthz")
       return json(res, 200, {
         ok: true,
@@ -222,7 +269,9 @@ const handler = async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/api/stop") {
       const b = await body(req);
-      stop(session(b.sessionId));
+      const target = sessions.get(b.sessionId);
+      if (!target) throw Error("Session not found");
+      stop(target);
       return json(res, 200, { stopped: true });
     }
     if (req.method === "POST" && url.pathname === "/api/settings") {

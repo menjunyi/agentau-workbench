@@ -10,10 +10,13 @@ import { spawn } from "node:child_process";
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 import { profileFixture } from "./fixtures/profile-fixture.mjs";
 const socketPaths = new Map();
-function request(port, url, body) {
+function request(port, url, body, token) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? undefined : JSON.stringify(body);
-    const req = http.request({ socketPath: socketPaths.get(port), path: url, method: data ? "POST" : "GET", headers: data ? { Host:"127.0.0.1:"+port, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {Host:"127.0.0.1:"+port} }, (response) => {
+    const headers = { Host: "127.0.0.1:" + port };
+    if (data) Object.assign(headers, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) });
+    if (token) headers.Authorization = "Bearer " + token;
+    const req = http.request({ socketPath: socketPaths.get(port), path: url, method: data ? "POST" : "GET", headers }, (response) => {
       let text = "";
       response.setEncoding("utf8"); response.on("data", (chunk) => { text += chunk; });
       response.on("end", () => { try { resolve({ status: response.statusCode, data: JSON.parse(text) }); } catch (error) { reject(error); } });
@@ -29,7 +32,7 @@ async function waitFor(check, timeout = 5000) {
   }
   throw Error("Timed out waiting for fixture condition");
 }
-async function fixture() {
+async function fixture({ fieldnote = false } = {}) {
   const scoped = await profileFixture();
   const {root, state, workspace} = scoped;
   const port = scoped.project.controller.uiPort;
@@ -46,11 +49,12 @@ const sockets=${JSON.stringify(sockets)};
 const original=http.createServer;http.createServer=function(handler){let selectedPort;const server=original.call(http,(req,res)=>{Object.defineProperty(req.socket,'localPort',{value:selectedPort,configurable:true});if(req.method==='POST'&&(req.url==='/api/chat'||req.url==='/api/gateway/chat/completions'))fs.writeFileSync(${JSON.stringify(started)},req.url);return handler(req,res);});const listen=server.listen;server.listen=function(port,...rest){selectedPort=port;if(!sockets[port])throw Error('Unconfigured fixture listener');const callback=rest.find(x=>typeof x==='function');return listen.call(this,sockets[port],callback);};return server;};
 const push=http.IncomingMessage.prototype.push;http.IncomingMessage.prototype.push=function(chunk,...rest){if(this.method==='POST'&&this.url==='/api/chat'&&chunk)fs.appendFileSync(${JSON.stringify(chunks)},String(chunk.length)+'\\n');return push.call(this,chunk,...rest);};
 childProcess.execFileSync=(program)=>{if(program==='/usr/bin/pgrep'||program==='/bin/ps')throw Error('fixture: no permission process');throw Error('Fixture forbids process launch: '+program);};syncBuiltinESMExports();
-globalThis.fetch=async(_url,options)=>{fs.appendFileSync(${JSON.stringify(provider)},'attempt\\n');if(fs.existsSync(${JSON.stringify(hold)})){return await new Promise((_resolve,reject)=>{options.signal.addEventListener('abort',()=>fs.writeFileSync(${JSON.stringify(aborted)},'aborted'),{once:true});const timer=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})){clearInterval(timer);reject(Error('Fixture aborted request released'));}},10);});}throw Error('Fixture provider blocks every external call');};
+globalThis.fetch=async(_url,options)=>{fs.appendFileSync(${JSON.stringify(provider)},'attempt\\n');if(fs.existsSync(${JSON.stringify(hold)})){return await new Promise((_resolve,reject)=>{options.signal.addEventListener('abort',()=>fs.writeFileSync(${JSON.stringify(aborted)},'aborted'),{once:true});const timer=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})){clearInterval(timer);reject(Error('Fixture aborted request released'));}},10);});}if (${fieldnote}) return Response.json({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: 'fieldnote-finish', type: 'function', function: { name: 'finish_turn', arguments: JSON.stringify({ status: 'completed_increment', summary: 'Up to eight guests.', artifacts: [], checks: [], remaining: [] }) } }] } }] });throw Error('Fixture provider blocks every external call');};
 await import(${JSON.stringify(serverURL)});`);
   let stderr = "";
   const child = spawn(process.execPath, [runner], {
-    env: { ...scoped.environment, ...(process.env.NODE_OPTIONS?{NODE_OPTIONS:process.env.NODE_OPTIONS}:{}), AGENTAUS_API_KEY: "AUDIT_FAKE_KEY_NO_NETWORK" },
+    env: { ...scoped.environment, ...(process.env.NODE_OPTIONS?{NODE_OPTIONS:process.env.NODE_OPTIONS}:{}), AGENTAUS_API_KEY: "AUDIT_FAKE_KEY_NO_NETWORK",
+      ...(fieldnote ? { FIELDNOTE_HARNESS_TOKEN: "fixture-fieldnote-token", FIELDNOTE_HARNESS_PROJECT_ID: scoped.project.profileID } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
   child.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -173,4 +177,26 @@ await test("UTF-8 accented text and emoji split across real Unix HTTP chunks per
     assert.equal(saved.includes("\uFFFD"), false);
     assert(chunkCount() >= 3, "the fixture must actually receive separate byte chunks");
   } finally { await f.close(); }
+});
+
+await test("Fieldnote jobs are authenticated and repeat submissions reuse the Agent completion", async () => {
+  const f = await fixture({ fieldnote: true });
+  try {
+    const route = "/api/fieldnote/jobs";
+    const token = "fixture-fieldnote-token";
+    const body = { key: "d".repeat(64), question: "What is the booking limit?", facts: { limit: "Eight guests" } };
+    assert.equal((await request(f.port, route, body)).status, 401);
+    const accepted = await request(f.port, route, body, token);
+    assert.equal(accepted.status, 202);
+    const duplicate = await request(f.port, route, body, token);
+    assert.equal(duplicate.data.sessionId, accepted.data.sessionId);
+    assert.equal((await request(f.port, route, { ...body, question: "What is the price?" }, token)).status, 409);
+    const statusRoute = route + "/" + body.key;
+    await waitFor(async () => (await request(f.port, statusRoute, undefined, token)).data.status === "completed");
+    const { data } = await request(f.port, statusRoute, undefined, token);
+    assert.equal(data.reply, "Up to eight guests.");
+    assert.equal(fs.readFileSync(f.provider, "utf8").trim(), "attempt");
+  } finally {
+    await f.close();
+  }
 });

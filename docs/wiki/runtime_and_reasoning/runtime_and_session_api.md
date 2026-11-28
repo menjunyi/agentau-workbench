@@ -188,6 +188,34 @@ Use the UI port from the selected profile for the following routes. Requests nee
 
 Most thrown errors become HTTP 400 with a redacted `error` string. Foreign hosts/origins return 403; unknown API paths return 404. Maintenance rejects most POST operations with 503, while reads, Stop, and maintenance control remain available. The lock is in process memory.
 
+### Local Fieldnote jobs
+
+The optional integration is enabled only when `FIELDNOTE_HARNESS_PROJECT_ID`
+matches the selected bound profile and `FIELDNOTE_HARNESS_TOKEN` is set. A
+same-host Fieldnote backend authenticates with that token on the controller
+port. These endpoints are separate from the model gateway.
+
+- `POST /api/fieldnote/jobs` accepts a 64-character lowercase hex idempotency
+  key, a question, and a bounded dictionary of confirmed fact strings. It
+  returns HTTP 202 with the job and session IDs. Submitting the same input
+  reuses the original session; changed input under the same key returns 409.
+- `GET /api/fieldnote/jobs/<key>` returns the job ID, session ID, status, and
+  the customer-facing summary from `finish_turn` for completed or
+  needs-input jobs.
+
+Jobs share the Agent loop, persistence, tool journal, project binding and
+Stop. This integration supplies only the submitted facts and allows only
+`finish_turn` without artifacts. It omits workspace context, runs up to four
+model rounds within five minutes, and reports interruption after restart.
+Fieldnote tasks cannot be resumed or reassigned via the ordinary chat API.
+The Telegram bridge and scheduling logic live in the Fieldnote repository.
+
+With both checkouts available, run
+`node tests/fieldnote-bridge-smoke.mjs /absolute/path/to/fieldnote-studio`
+from Harness to exercise the real loopback HTTP services and Bot queue with
+synthetic model and Telegram responses. The smoke test uses temporary state
+and also verifies the reply when the Harness listener is unavailable.
+
 ### Poll event history without downloading everything
 
 Prefer paged state for a client integration:
