@@ -2,7 +2,7 @@
 
 Selected completed guides were generated with CodeWiki on 2026-11-28 against source commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. Installation, platform guidance and acceptance evidence were reconciled against tested Windows release source `19d5f63ba16e1d13212bbc65aec725d3f079359c`. The extended whole-repository expansion was stopped; this export contains the completed installation, profile, session, transport, recovery and desktop guides listed in the index. It does not claim exhaustive source documentation.
 
-The fingerprints below identify application and acceptance-harness files at the tested Windows source commit. The current documentation-only reconciliation leaves those files unchanged. Runtime/session, model, compaction and recovery implementation files retain their earlier fingerprints and review scope; the new Windows route does not add controller-restart, compaction or recovery acceptance. Compare current source before relying on a guide. No personal source, key, runtime state or generation logs are included. The original import hashes in `docs/source-provenance.json` remain historical provenance.
+The 2026-11-29 feedback repair refresh records application, test and acceptance-harness bytes at `0b1a0663274c027ee841ed83cea9225479dd6375` below. These include changes after the historical Windows release: setup timeout/recovery handling, runtime human-source records, desktop literal admission, capture diagnostics, Windows visible-frame geometry, UI error rendering and durable post-input completion enforcement. The fingerprints do not imply that every file passed the earlier full Windows route. Model, compaction and recovery files retain their earlier review scope, with no new native controller-restart, compaction or recovery acceptance. Compare current source before relying on a guide. No personal source, key, runtime state or generation logs are included. The original import hashes in `docs/source-provenance.json` remain historical provenance.
 
 ## Executed evidence
 
@@ -10,11 +10,13 @@ The [acceptance record](../acceptance.md) records two real clean VM provisions o
 
 [Windows WSL2 run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472) additionally passed a complete Windows Server 2025 x64 installation, real-provider code edit, eight VM tests, 26 independent behavior cases, model-driven native desktop actions, reload persistence and cleanup. The [WSL2 record](../wsl2-acceptance.md) links the artifact and recording, source hashes, rejected observation attempts and remaining device limits.
 
+Subsequent [provisional repair checks](../acceptance.md#provisional-feedback-repair-checks--2026-11-29) include native Windows geometry [run 46152329365](https://github.com/menjunyi/agentau-workbench/actions/runs/46152329365) at `fba4ee5093117adc54286969a05fa40da3cbb204`, a 16-case real-provider source-span review probe, local source tests and synthetic UI error rendering. The regular five-job [CI run 46154168558](https://github.com/menjunyi/agentau-workbench/actions/runs/46154168558) passed at `2fffe8bfc6c28c160411f7f6bef95ac1f9932489`. The [sanitized probe receipt](../evidence/desktop-text-span-review-20261129.json) retains its own tested guard hash. Complete WSL2/provider/native-input [run 46154169693](https://github.com/menjunyi/agentau-workbench/actions/runs/46154169693) failed: native exact-text input and the button result were visible, but only two real validated observations were recorded. Assistant prose imitating the final observation did not satisfy the independent three-observation gate. Held-out VM checks were skipped after that failure; cleanup passed. The subsequent completion repair passed 122 local tests with one skip and 66-module syntax checks at `0b1a0663274c027ee841ed83cea9225479dd6375`. New full-route [run 46156044586](https://github.com/menjunyi/agentau-workbench/actions/runs/46156044586) is in progress; acceptance remains pending. The earlier successful full-route results remain tied to their historical commit.
+
 ## Desktop module review
 
 Linux X11 and native Windows fixture checks passed in [CI run 46135393056](https://github.com/menjunyi/agentau-workbench/actions/runs/46135393056). Common schema/permit checks, screenshot capture, native accessibility metadata, input and resulting state are distinct evidence. The later full Windows WSL2 route exercised model image analysis and native actions on one owned neutral fixture; it accepted three analyses and rejected four invalid analysis attempts. These results do not establish arbitrary application compatibility, physical Windows 11 deployment, multiple-monitor input or model-driven Linux/macOS desktop acceptance. See [desktop prerequisites](../../desktop/README.md) and the [acceptance limits](../acceptance.md#platform-limits).
 
-The desktop entry points and Stop/revocation behavior were reviewed against source. Linux uses an owner-local Python venv with system AT-SPI packages. Windows uses its native Python backend called from WSL2. macOS retains the signed helper path.
+The desktop entry points and Stop/revocation behavior were reviewed against source. Linux uses an owner-local Python venv with system AT-SPI packages. Windows uses its native Python backend called from WSL2, with DWM visible physical bounds and strict window/target containment. A pre-capture semantic review returns human-source spans; the controller resolves `text_ref` from verified source bytes before native authorization. That source-copy check preserves the admitted span, while semantic scope and span selection remain model-dependent. Durable pending verification now blocks completed desktop increments until a real accepted post-input observation, including after Stop/reload or cached-result replay. This establishes execution of observation, not semantic correctness of its analysis. macOS retains the signed helper path.
 
 Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run. Repository-relative Markdown destinations were checked after reconciliation.
 
@@ -22,7 +24,7 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 
 | Source | SHA-256 |
 | --- | --- |
-| [scripts/setup.mjs](../../scripts/setup.mjs) | `c7f71a195d5f09a68e657ff289bae5c6df4e2feca2b5cfd193f5904888d767e7` |
+| [scripts/setup.mjs](../../scripts/setup.mjs) | `5289ff15ccee797219321f98ef2d3d052fe359219893b1771ff01a48304d76a1` |
 | [bootstrap.py](../../bootstrap.py) | `ed5fe256d4025e578b73969fd00c766d54539d3f6e2713377c577c8d672b9e57` |
 | [scripts/start.py](../../scripts/start.py) | `981f8f4cc4c11b49571e1bd340060b4d1fc426d35bcb7ab739e0cd8815528e2b` |
 | [project-profile.mjs](../../project-profile.mjs) | `34eedb7e3e7a93030fb3738130e00d48c89c1a0e844f70cf0b3fbdccf63e5c34` |
@@ -32,19 +34,21 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 | [core-installation.mjs](../../core-installation.mjs) | `a0a3948786a70b3578bc750f902125214d5d64b76ed29f095fa1a00789ba68cb` |
 | [host-platform.mjs](../../host-platform.mjs) | `8b17fff75dae2f5aab5bc86ea635d02ef281661efab5dc84ed6a8c4a065e3a8c` |
 | [lima-runner.mjs](../../lima-runner.mjs) | `c6ef8be8ab0969ef70ef6adae57070b2c4d7434fc941a1df86bb1a9632ba2de0` |
-| [runtime.mjs](../../runtime.mjs) | `55d14ae5f3e1a256d8356d32e0f66201ab2f91f5a1c4bfe5397d16c36146d72d` |
+| [runtime.mjs](../../runtime.mjs) | `ff4e8ed09116caa59dfec7c9bce8098f6ad46293973198280b8da1c90a8d4354` |
 | [server.mjs](../../server.mjs) | `08f4e436efa32b2b7180a290cbb835fe906d8e4ebf1b530efa322edae52c00ac` |
 | [permissions.mjs](../../permissions.mjs) | `7c3d165883255e605b531d2e0dc52a0ea0bf55158c43d613b812d5bfe09c9400` |
-| [tools.mjs](../../tools.mjs) | `c586af16587bf276ebc4154832bc2de9fea41f86167e791fc519dbc2afbc256e` |
+| [tools.mjs](../../tools.mjs) | `5fa52a9ef9d0e5dbf9967b59e98b3c237fde3414c3ceb975406518beb94417ce` |
 | [portable-desktop.mjs](../../portable-desktop.mjs) | `c9a8d0980f0bbc6f0e239fa84e78e9bfc620144af7b9638fc0132a87a5e83002` |
-| [desktop/portable_desktop.py](../../desktop/portable_desktop.py) | `67435d62a7b3414bb73dba2585602cf1b8aa91ea7aa2f7d57e6e6fa323bff263` |
+| [desktop/portable_desktop.py](../../desktop/portable_desktop.py) | `ffe66eedbd1be9859cc6c6819a8a190a7105efdd15886e32687391b297506dad` |
 | [desktop/linux_x11.py](../../desktop/linux_x11.py) | `80bac894c163091980cd4a405478a4ff8a59f23792e65438f01896f867bd1a09` |
-| [desktop/windows_backend.py](../../desktop/windows_backend.py) | `479fc04522f979fded71a281621f2d6a0b3f3295b2da380761b4b626c691703d` |
+| [desktop/windows_backend.py](../../desktop/windows_backend.py) | `ec578dca2bf8d54e31ee5e0b6340ee15c1bbe3229fc4fc0974f3420368a55860` |
 | [desktop/gui_smoke.py](../../desktop/gui_smoke.py) | `0620397eae7cfd9e18441db7d528b428bc67182c5aab85bf165793c52f9b0e1d` |
-| [desktop/windows_selftest.py](../../desktop/windows_selftest.py) | `e1688b5c184f0c37d791c8cd13995bf7cd0da0866015546af5f9a0584a33cbfc` |
+| [desktop/windows_selftest.py](../../desktop/windows_selftest.py) | `652b900f0186cdef39f3d78c9e43f30fa15bfcd5321971348cb4114c6a8d9482` |
 | [desktop/requirements.txt](../../desktop/requirements.txt) | `faed3400f263fb835a98d29aac0a1c2991e1615c8932fde60eaadf6766334d4d` |
 | [action-authorization.mjs](../../action-authorization.mjs) | `ed383627ad89fbca24e4ac3adbf647f3fe90f3854d24542b47896b4db09f1fa0` |
-| [desktop-controller.mjs](../../desktop-controller.mjs) | `7e4ded5cacd5e8c2223408d1dbba360085046e8adb5b50baa8752a7066fef986` |
+| [desktop-controller.mjs](../../desktop-controller.mjs) | `eef8eb930fd9503c244caa57739270799ff1db0ca886541d1bd698a351fdadb5` |
+| [desktop-text-contract.mjs](../../desktop-text-contract.mjs) | `458d14801ce344ce9313f767ca90aae26a6c3f8681e2a3d40a3487ade6a0c136` |
+| [desktop-verification.mjs](../../desktop-verification.mjs) | `bf3458577843d8482c6457f666c7a571669c11f50d4d51c60321a03784b81458` |
 | [observation-contract.mjs](../../observation-contract.mjs) | `9cb58603b95629a0a69ccc778f1c27d97e5e22d47333fb9ced123d0db4f26f49` |
 | [compaction-context.mjs](../../compaction-context.mjs) | `768200bdcf03d450a7afca779cf983526d1a6ee7af8b3cd5f752b1c4b594e795` |
 | [continuation-records.mjs](../../continuation-records.mjs) | `d9a2ead7a62d6bb79b0fca5abfce2bb635044f5b162e9459a42efa0a6088cac9` |
@@ -53,12 +57,13 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 | [project-guidance.mjs](../../project-guidance.mjs) | `da214fbe66ac800b4328040d175e46062547fab978eb31e3bf0e695f4a48a6e4` |
 | [scripts/vm-agentau.yaml](../../scripts/vm-agentau.yaml) | `7681641551ed9a0aeea9edbd6ef51cd67866b1f4b26c74c369be546811cadd87` |
 | [package.json](../../package.json) | `e632f00caa909d42abf576dd3629e4bac87ca6b135ac0d8ee917d9ab000be89b` |
-| [public/app.js](../../public/app.js) | `2298e18c0df34ac0373ca24c20e2e1331e9965fe969029d6befc7e3271dee89c` |
+| [public/app.js](../../public/app.js) | `7c5b49871be892bca65c86399485467723572755066818d1e3660e665590d3aa` |
+| [docs/requirements.md](../../docs/requirements.md) | `627e16ac3e6b2cf461f71ccdd2a5a66ba3e100d7665f45c0826e80b82ad7854c` |
 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | `bd1e32fd0d450616df6e6f07dfdc338b9e0e811fd8d91a7ee7b2494ac7819e89` |
 
 ## Windows acceptance harness fingerprints
 
-These files reproduce the complete route at the same tested source commit. The recording and result receipts are linked from the [WSL2 record](../wsl2-acceptance.md).
+These acceptance-harness fingerprints include the Unicode/direct-literal and ordered real-observation checks at `0b1a066`. Historical full-route recordings and receipts in the [WSL2 record](../wsl2-acceptance.md) identify their own tested source. The completion repair still awaits the result of its new full-route rerun.
 
 | Source | SHA-256 |
 | --- | --- |
@@ -67,7 +72,20 @@ These files reproduce the complete route at the same tested source commit. The r
 | [scripts/acceptance/wsl2-install.sh](../../scripts/acceptance/wsl2-install.sh) | `f62895f0a93df01108e7dbc5428b43b56b0d33d7ac7dc308519ef89a62ac2f31` |
 | [scripts/acceptance/windows-controller.py](../../scripts/acceptance/windows-controller.py) | `082fb3be5052fa03ce6c7f8c887e3210406179b8e0b839dad706c41771abaf33` |
 | [scripts/acceptance/controller-process.py](../../scripts/acceptance/controller-process.py) | `f00a4f2685ccfff10a3a0ca7f7fc2b24d9819aa35b51aa128cfa3017f25b1cbb` |
-| [scripts/acceptance/windows-wsl2-ui.py](../../scripts/acceptance/windows-wsl2-ui.py) | `30b2cfdd4b623a74a0e517b7d5f3d138c9ed14ddd0e1246ce29713f06b56c8eb` |
+| [scripts/acceptance/windows-wsl2-ui.py](../../scripts/acceptance/windows-wsl2-ui.py) | `377d27eab9cec3359de66acf435c3e44e953e921227bd18f8b1528a6fec1a0b5` |
 | [scripts/acceptance/verify-calculator.mjs](../../scripts/acceptance/verify-calculator.mjs) | `53e5de99a18b328fb89bf0b189575a7ff332c7053b8966462af1e7dc2f9dede2` |
+
+## Feedback repair test fingerprints
+
+These source tests supplement the native and provider evidence above. Source was fingerprinted after commit `0b1a0663274c027ee841ed83cea9225479dd6375`; documentation edits were still uncommitted.
+
+| Source | SHA-256 |
+| --- | --- |
+| [tests/setup.test.mjs](../../tests/setup.test.mjs) | `6b1cb4d14b503f6453a6bdaee405485cc43e6c780990d14ff3ed1ceda20f5907` |
+| [tests/desktop-observation-errors.test.mjs](../../tests/desktop-observation-errors.test.mjs) | `02fe0986c6de65bae46f81e06d02d72c071e52234b77315082dac1f8debd99d9` |
+| [tests/windows-backend.test.py](../../tests/windows-backend.test.py) | `a508c192a61f7863a3311307d2ba531e2c28dbe5263825ac6349e8882582c672` |
+| [tests/desktop-text-contract.test.mjs](../../tests/desktop-text-contract.test.mjs) | `074a9466cb48875a14096f5e62ae943e2cc127247d68c2d6df5d150b9f902af9` |
+| [tests/desktop-verification.test.mjs](../../tests/desktop-verification.test.mjs) | `3a72beb34dc6f9d52f3233f1e44a9e07ec8444e8ea53e6419030abacac7753f5` |
+| [docs/evidence/desktop-text-span-review-20261129.json](../../docs/evidence/desktop-text-span-review-20261129.json) | `26b16ffafa7e424fac729d995f9b9cbff1f08ba2f95b247e34a2181aace37684` |
 
 Return to the [guide index](index.md).
