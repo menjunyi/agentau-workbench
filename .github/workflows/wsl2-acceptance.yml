@@ -18,11 +18,18 @@ permissions:
 
 jobs:
   wsl2-environment:
-    name: Real Windows WSL2 environment
+    name: ${{ inputs.full_path && 'Full WSL2 deployment, code and desktop' || 'Real Windows WSL2 environment' }}
     runs-on: windows-2025
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
+      - name: Require the private provider credential for a full acceptance run
+        if: inputs.full_path
+        env:
+          AGENTAUS_API_KEY: ${{ secrets.AGENTAU_WSL_ACCEPTANCE_API_KEY }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:AGENTAUS_API_KEY)) { throw 'Set the protected AGENTAU_WSL_ACCEPTANCE_API_KEY repository secret before requesting full_path.' }
       - name: Inspect host virtualization and installed WSL
         shell: pwsh
         run: |
@@ -96,7 +103,10 @@ jobs:
         run: |
           wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; cd "$AGENTAU_ACCEPTANCE_WORKSPACE"; node --test calculator.test.mjs; git diff --check; git diff --stat' | Tee-Object artifacts/wsl2/independent-code-check.txt
           if ($LASTEXITCODE -ne 0) { throw 'Independent changed-code verification failed.' }
-          '{"wsl2Executed":true,"fullWorkbenchAccepted":true}' | Set-Content artifacts/wsl2/result.json
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; limactl shell agentau-w2 node --input-type=module - "$AGENTAU_ACCEPTANCE_WORKSPACE/calculator.mjs" < "$AGENTAU_ACCEPTANCE_REPO/scripts/acceptance/verify-calculator.mjs"' | Tee-Object artifacts/wsl2/held-out-vm-check.json
+          if ($LASTEXITCODE -ne 0) { throw 'Held-out behavior verification in the dedicated VM failed.' }
+          $receipt = Get-Content artifacts/wsl2/held-out-vm-check.json -Raw | ConvertFrom-Json
+          if ($receipt.status -ne 'passed') { throw 'The held-out VM check returned no passing receipt.' }
       - name: Collect only non-secret installation evidence and stop the test controller
         if: always() && inputs.full_path
         shell: pwsh
@@ -104,10 +114,28 @@ jobs:
           $linux = '\\wsl.localhost\Ubuntu-24.04\home\tester\code'
           if (Test-Path "$linux\agentau-wsl2-install-result.json") { Copy-Item "$linux\agentau-wsl2-install-result.json" artifacts/wsl2/installation.json }
           if (Test-Path "$linux\agentau-acceptance-evidence") { Copy-Item "$linux\agentau-acceptance-evidence" artifacts/wsl2/installation-evidence -Recurse }
-          py -3 scripts/acceptance/windows-controller.py stop
-          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'if test -f "$HOME/code/agentau-wsl2.env"; then source "$HOME/code/agentau-wsl2.env"; limactl stop agentau-w2; fi'
+          $lima = '\\wsl.localhost\Ubuntu-24.04\home\tester\.lima\agentau-w2'
+          if (Test-Path $lima) {
+            New-Item -ItemType Directory -Force artifacts/wsl2/vm-diagnostics | Out-Null
+            Get-ChildItem $lima -File | Where-Object { $_.Name -eq 'ha.stderr.log' -or $_.Name -like 'serial*.log' } | Copy-Item -Destination artifacts/wsl2/vm-diagnostics
+          }
+          $controller = $null
+          $vm = $null
+          if (Test-Path "$linux\agentau-wsl2.env") {
+            py -3 scripts/acceptance/windows-controller.py stop | Tee-Object artifacts/wsl2/controller-stop.json
+            $controller = $LASTEXITCODE
+            wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'source "$HOME/code/agentau-wsl2.env"; limactl stop agentau-w2'
+            $vm = $LASTEXITCODE
+          }
           wsl --terminate Ubuntu-24.04
-          exit 0
+          $terminated = $LASTEXITCODE
+          wsl --list --verbose | Out-File artifacts/wsl2/distributions-final.txt -Encoding utf8
+          @{ controllerStopExitCode = $controller; vmStopExitCode = $vm; distributionTerminateExitCode = $terminated } | ConvertTo-Json | Set-Content artifacts/wsl2/cleanup.json
+          if ($terminated -ne 0) { throw 'The disposable WSL distribution did not stop.' }
+          if ('${{ job.status }}' -eq 'success') {
+            if ($controller -ne 0 -or $vm -ne 0) { throw 'Controller or VM shutdown was not verified.' }
+            '{"wsl2Executed":true,"fullWorkbenchAccepted":true,"cleanupVerified":true}' | Set-Content artifacts/wsl2/result.json
+          }
       - name: Retain environment evidence
         if: always()
         uses: actions/upload-artifact@v4

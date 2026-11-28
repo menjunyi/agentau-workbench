@@ -27,13 +27,20 @@ def main():
         record = json.loads(pid_file.read_text())
         pid = record['pid']
         command_file = Path('/proc') / str(pid) / 'cmdline'
-        if command_file.exists():
+        if command_file.exists() and command_file.read_bytes():
             command = command_file.read_bytes().split(b'\0')
-            if str(root / 'server.mjs').encode() not in command:
+            if command_file.stat().st_uid != os.getuid() or str(root / 'server.mjs').encode() not in command:
                 raise RuntimeError('The recorded PID is not the acceptance server; refusing to signal it.')
             os.kill(pid, signal.SIGTERM)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if not command_file.exists() or not command_file.read_bytes():
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError('The acceptance server did not exit after its stop request.')
         pid_file.unlink()
-        print(json.dumps({'stopped': True, 'pid': pid}))
+        print(json.dumps({'stopped': True, 'pid': pid, 'exitVerified': True}))
         return
     if pid_file.exists():
         raise RuntimeError('A controller record already exists; stop that test instance first.')

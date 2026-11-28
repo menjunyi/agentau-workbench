@@ -236,8 +236,13 @@ class Browser:
         results = []
         for element in self.driver.find_elements(self.By.CSS_SELECTOR, '#conversation article.tool_result'):
             header = element.find_element(self.By.CSS_SELECTOR, '.message-head span').text
+            if header not in ('Tool result · shell', 'Tool result · computer_observe', 'Tool result · computer_action'):
+                continue
             try:
-                result = json.loads(element.find_element(self.By.CSS_SELECTOR, '.tool-body').text)
+                details = element.find_element(self.By.CSS_SELECTOR, 'details.tool-metadata')
+                if details.get_attribute('open') is None:
+                    details.find_element(self.By.TAG_NAME, 'summary').click()
+                result = json.loads(details.find_element(self.By.TAG_NAME, 'pre').text)['result']
             except (ValueError, TypeError):
                 result = None
             results.append((header, result))

@@ -89,10 +89,17 @@ Keep that PATH addition in your shell configuration. Hardware virtualization mak
 In an administrator PowerShell terminal, install Ubuntu WSL2 if it is not already present:
 
 ```powershell
-wsl --install -d Ubuntu
+wsl --install -d Ubuntu-24.04 --web-download
 ```
 
-Restart if requested. Open the Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs the additional Windows helper setup described below.
+Restart if requested and finish Ubuntu's first-launch prompts to create your regular Linux user. In PowerShell, select and verify WSL2:
+
+```powershell
+wsl --set-default-version 2
+wsl --list --verbose
+```
+
+The installed distribution must show `VERSION 2`. If an existing distribution shows version 1, convert it with `wsl --set-version Ubuntu-24.04 2`, using its actual name from the list. Open its Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs Windows Python with the `py` launcher and the additional [Windows helper setup](desktop/README.md#windows).
 
 ## 2. Clone and check the installation
 
@@ -108,7 +115,7 @@ The JavaScript runtime uses Node built-ins; it does not need `npm install`. Doct
 
 ## 3. Select your repository and create its VM
 
-Clone or create the project you want the agent to work on, outside the workbench source directory:
+Clone or create the project you want the agent to work on, outside the workbench source directory. To include desktop control, install its [platform dependencies](desktop/README.md) and add `--desktop` to this first setup command:
 
 ```sh
 git clone YOUR_REPOSITORY_URL ../my-project
