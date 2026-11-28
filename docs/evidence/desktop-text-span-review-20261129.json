@@ -1,0 +1,32 @@
+{
+  "schema": "agentau-desktop-text-span-review-v1",
+  "testedAt": "2026-11-28T14:13:23.217Z",
+  "source": {
+    "path": "desktop-text-contract.mjs",
+    "sha256": "1b742f787b9650da3595ae50c1217f5e6b8364aea379a50b618f56c42d6f6209"
+  },
+  "provider": "Agentaus",
+  "cases": {
+    "total": 16,
+    "passed": 16,
+    "directLiteral": 13,
+    "outsideScope": 3
+  },
+  "directLiteralChecks": {
+    "exactSourceTextAdmitted": 13,
+    "changedLanguageTextRefused": 13
+  },
+  "coverage": [
+    "Chinese source spans",
+    "later corrections",
+    "spaces",
+    "newlines",
+    "emoji"
+  ],
+  "desktopCapturePerformed": false,
+  "desktopInputSubmitted": false,
+  "limits": [
+    "Semantic scope and span selection can be wrong.",
+    "This probe does not establish native input or full WSL2 acceptance."
+  ]
+}

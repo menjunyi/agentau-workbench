@@ -336,7 +336,7 @@ def main():
               'configuredWSL': {'distribution': args.distribution, 'user': args.linux_user, 'checkout': args.checkout}}
     phase = 'start'
     nonce = uuid.uuid4().hex[:12]
-    desktop_text = 'AgentAU WSL2 acceptance ' + nonce
+    desktop_text = 'Harness 测试成功 ' + nonce
     try:
         recorder = Recording(args.evidence.resolve(), args.ffmpeg)
         recorder.start()
@@ -367,14 +367,14 @@ def main():
         result['coding'] = {'deliveredInUI': True, 'savedCodeReopened': True, 'reloadPreservedSession': True,
                             'vmNodeTestReceiptVisible': True,
                             'visibleFile': args.code_file, 'visibleFileSHA256': hashlib.sha256(source.encode()).hexdigest(),
-                            'independentVMTest': 'Verified separately by the workflow; this script does not submit shell tasks through an API.'}
+                            'independentVMTest': 'Pending separate workflow verification; this UI script does not attest that later check.'}
         phase = 'desktop'
         browser.new_session(); browser.settings(desktop=True)
         browser.screenshot('05-desktop-enabled')
         desktop_task = (
             'Windows WSL2 desktop acceptance. I will bring a neutral Win32 fixture window to the foreground '
             'immediately after sending this task. Use computer_observe with actual AgentAU image analysis '
-            'to inspect that fixture. Type the exact text ' + json.dumps(desktop_text) +
+            'to inspect that fixture. Type the exact text ' + json.dumps(desktop_text, ensure_ascii=False) +
             ' into its initially focused empty edit field. Observe again, use the fresh observed '
             'target to click the button labeled Apply fixture, and observe once more to verify '
             'the typed text and changed window title. Report what you actually observe, then finish '
@@ -392,17 +392,37 @@ def main():
         if native != {'text': desktop_text, 'title': 'AgentAU fixture clicked ' + nonce}:
             raise RuntimeError('The actual Win32 text/button readback does not match the model task')
         recorder.screenshot('07-model-desktop-result')
-        observations, actions = [], []
+        result['desktop'] = {'explicitSessionOptIn': True, 'actualText': native['text'],
+                             'actualWindowTitle': native['title'], 'exactNativeReadbackVerified': True}
+        observations, actions, text_reviews, receipt_sequence = [], [], [], []
         for header, value in browser.visible_results():
             if not isinstance(value, dict):
                 continue
             if header == 'Tool result · computer_observe' and isinstance(value.get('analysis'), dict):
                 observations.append({'imageSHA256': value.get('capture', {}).get('image', {}).get('sha256'),
                                      'summary': value['analysis'].get('summary'), 'actionableTargetCount': value.get('actionableTargetCount')})
+                receipt_sequence.append('observe')
             if header == 'Tool result · computer_action' and value.get('submitted') is True:
                 actions.append(value.get('action'))
+                receipt_sequence.append(value.get('action'))
+                if value.get('action') == 'type':
+                    review = value.get('textInputReview', {})
+                    if review.get('scope') != 'direct_literal' or review.get('checkedAction') != 'type':
+                        raise RuntimeError('The submitted text did not pass the direct-literal admission check')
+                    if not re.fullmatch('[a-f0-9]{64}', review.get('contextSHA256', '')):
+                        raise RuntimeError('The literal admission receipt has no bound human-context hash')
+                    text_reviews.append(review)
+        result['desktop'].update(validatedImageAnalyses=observations, submittedActions=actions,
+                                 receiptSequence=receipt_sequence, textInputReviews=text_reviews)
         if len(observations) < 3 or 'type' not in actions or 'click' not in actions:
             raise RuntimeError('The visible UI did not contain the required image-analysis/type/click/reobservation receipts')
+        expected_sequence = iter(['observe', 'type', 'observe', 'click', 'observe'])
+        required = next(expected_sequence)
+        for receipt in receipt_sequence:
+            if receipt == required:
+                required = next(expected_sequence, None)
+        if required is not None or receipt_sequence[-1] != 'observe':
+            raise RuntimeError('Real accepted observation receipts must follow the type and click actions in order')
         browser.save_conversation('desktop')
         browser.screenshot('08-desktop-browser-receipt')
         browser.reload_receipt()
@@ -411,9 +431,11 @@ def main():
         if fixture.readback() != native:
             raise RuntimeError('The independent desktop readback changed after browser reload')
         browser.screenshot('09-desktop-reloaded')
-        result['desktop'] = {'explicitSessionOptIn': True, 'modelNativeType': True, 'modelNativeClick': True,
+        result['desktop'].update({'explicitSessionOptIn': True, 'modelNativeType': True, 'modelNativeClick': True,
                              'actualText': native['text'], 'buttonEventVerified': True, 'reloadPreservedSession': True,
-                             'validatedImageAnalyses': observations, 'submittedActions': actions}
+                             'validatedImageAnalyses': observations, 'submittedActions': actions,
+                             'directLiteralReviewVerified': bool(text_reviews), 'textInputReviews': text_reviews,
+                             'realPostInputObservationVerified': True})
         result['status'] = 'passed'
         phase = 'complete'
     except Exception as error:

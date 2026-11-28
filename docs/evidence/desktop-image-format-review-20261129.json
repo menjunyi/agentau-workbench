@@ -1,0 +1,66 @@
+{
+  "schema": "agentau-desktop-image-format-review-v1",
+  "provider": "Agentaus",
+  "validatorAtProbe": {
+    "path": "observation-contract.mjs",
+    "sha256": "9cb58603b95629a0a69ccc778f1c27d97e5e22d47333fb9ced123d0db4f26f49"
+  },
+  "implementedResponseFormat": {
+    "commit": "4c7656be68ff790afdc550b6509f2fb96b83dd91",
+    "path": "observation-contract.mjs",
+    "sha256": "4b8d9e16a70386d9b67b1640d41a33cb1868957afc84d72d7fb6379c46cb5958"
+  },
+  "metadataProvenance": "Synthetic process identity, launch time, accessibility target IDs and capture tickets derived from neutral recorded window geometry.",
+  "phases": [
+    {
+      "mode": "baseline",
+      "testedAt": "2026-11-28T15:00:29.056Z",
+      "requests": 8,
+      "sceneCoverage": {
+        "recordedPostClick": 8
+      },
+      "jsonBodiesParsed": 3,
+      "strictValidatorPassed": 3,
+      "rejections": {
+        "plainProse": 3,
+        "fencedJSON": 1,
+        "trailingText": 1
+      }
+    },
+    {
+      "mode": "strict-schema",
+      "testedAt": "2026-11-28T15:01:57.311Z",
+      "requests": 8,
+      "sceneCoverage": {
+        "recordedPostClick": 8
+      },
+      "jsonBodiesParsed": 8,
+      "strictValidatorPassed": 7,
+      "rejections": {
+        "visionBoxOutsideImage": 1
+      }
+    },
+    {
+      "mode": "strict-schema-with-explicit-box-bounds",
+      "testedAt": "2026-11-28T15:04:54.526Z",
+      "requests": 8,
+      "sceneCoverage": {
+        "recordedBeforeInput": 4,
+        "recordedPostClick": 4
+      },
+      "jsonBodiesParsed": 8,
+      "strictValidatorPassed": 8,
+      "rejections": {}
+    }
+  ],
+  "sameStrictValidatorAcrossPhases": true,
+  "liveControllerUsed": false,
+  "observationLeaseAccepted": false,
+  "actionPlanningPerformed": false,
+  "inputAuthorizationCreated": false,
+  "desktopInputSubmitted": false,
+  "limits": [
+    "These recorded-image probes reproduce format and geometry failures; the four rejected analyses from full run 46156044586 did not retain raw responses, so their individual causes are unknown.",
+    "Eight valid bounded-schema responses do not establish universal semantic correctness, native action success or complete WSL2 acceptance."
+  ]
+}

@@ -337,6 +337,13 @@ function render() {
         .join("\n\n")
     : "No background processes";
 }
+function toolErrorText(result) {
+  const message = typeof result.errorMessage === 'string' && result.errorMessage.length <= 1000
+    ? result.errorMessage : result.error;
+  const hint = typeof result.recoveryHint === 'string' && result.recoveryHint.length <= 1000
+    ? result.recoveryHint : '';
+  return 'Tool returned an error: ' + message + (hint ? '\n' + hint : '');
+}
 function renderEvent(e) {
   const box = node("article", undefined, "message " + e.type);
   box.dataset.eventId = String(e.id);
@@ -359,7 +366,7 @@ function renderEvent(e) {
     const r = e.type === "tool_result" ? d.result : null;
     const target = r?.path || args?.path || args?.id;
     if (target) box.append(node("div", target, "tool-target"));
-    if (r?.error) box.append(node("div", "Tool returned an error: " + r.error, "tool-outcome"));
+    if (r?.error) box.append(node("div", toolErrorText(r), "tool-outcome"));
     else if (Number.isSafeInteger(r?.exitCode)) box.append(node("div", "Process exit code: " + r.exitCode + "; inspect the output for the actual check result.", "tool-outcome"));
     else if (r?.no_change) box.append(node("div", "No change was written.", "tool-outcome"));
     let content;

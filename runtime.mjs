@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { setImmediate as yieldToController } from "node:timers/promises";
 import { STATE, WORKSPACE, PORT, PROJECT, atomic, redact } from "./config.mjs";
 import { projectTaskGuidance } from "./project-guidance.mjs";
-import { completion, validateMessage } from "./model.mjs";
+import { completion, validateMessage, ModelResponseError } from "./model.mjs";
 import { extractHumanContracts, planCompaction, finishCompaction } from "./compaction-context.mjs";
 import { validateCall, reconcilePending } from "./recovery.mjs";
 import { buildContinuationRecords } from "./continuation-records.mjs";
@@ -13,6 +13,7 @@ import { serializeToolResult } from "./tool-result-delivery.mjs";
 import { createReadLedger, recoverReadLedger, observeReadCandidate, planSourceWorkingSet, attestSourceRequest, confirmSourceResponse } from "./source-working-set.mjs";
 import { createSourceFreshness } from "./source-freshness.mjs";
 import { withWorkspaceMutation } from "./workspace-mutations.mjs";
+import { checkDesktopCompletion } from './desktop-verification.mjs';
 export const sessions = new Map();
 for (const name of fs.readdirSync(path.join(STATE, "sessions"))) {
   if (name.endsWith(".json")) {
@@ -98,7 +99,7 @@ function system(s) {
     .map((x) => x.name)
     .join(
       ", ",
-    )}. Loaded skills: ${s.loadedSkills.join(", ") || "none"}. Computer control ${s.computerEnabled ? "enabled" : "disabled"}; each observation requires exactly one AgentAU native image-analysis response. Raw OS AX metadata supplies bounded target IDs/frames, with no local OCR or inference. Only AgentAU-selected current IDs can authorize native target revalidation and ordinary mouse/keyboard events. Vision-only boxes are informational and cannot authorize input. Keyboard input requires the same observed focused target. Actions consume the observation; observe again to verify the actual outcome. Capture/interpretation/positioning/input acceptance remain distinct. Never include secrets in files, chat or output.`;
+    )}. Loaded skills: ${s.loadedSkills.join(", ") || "none"}. Use the language requested by the human; otherwise respond in the language of the current human instruction. When the human supplies text to type unchanged, use computer_action action=type with a text_ref ID from the accepted observation's textInputReview.literalTextRefs, instead of regenerating the source characters. The controller copies the verified source before native authorization. Supply exactly one of text_ref or text. Do not translate, paraphrase, normalize spaces/Unicode, repair spelling or replace human text with your own description. Use type, not spelling or paste shortcuts. A scoped pre-capture semantic review checks simple direct human-literal typing; composition, copying screen/file text and mixed tasks remain outside that guard and use text mode. Computer control ${s.computerEnabled ? "enabled" : "disabled"}; each observation requires exactly one AgentAU native image-analysis response. Raw OS AX metadata supplies bounded target IDs/frames, with no local OCR or inference. Only AgentAU-selected current IDs can authorize native target revalidation and ordinary mouse/keyboard events. Vision-only boxes are informational and cannot authorize input. Keyboard input requires the same observed focused target. Actions consume the observation; observe again to verify the actual outcome. Capture/interpretation/positioning/input acceptance remain distinct. Never include secrets in files, chat or output.`;
 }
 function modelMessages(s, primaryRound, maxPrimaryRounds, contextMessages = s.messages) {
   const budget = { primaryRound, maxPrimaryRounds, remainingPrimaryRoundsIncludingThis: maxPrimaryRounds - primaryRound + 1, unit: "primary_model_rounds_not_individual_tool_calls" };
@@ -315,7 +316,9 @@ export function start(s, message) {
   s.projectRules = projectRules();
   s.messages = reconcilePending(s.messages, s.journal);
   s.messages.push({ role: "user", content: message });
-  event(s, "user", { content: message });
+  event(s, "user", { content: message,
+    sourceSHA256: crypto.createHash('sha256').update(message, 'utf8').digest('hex'),
+    contentRedacted: redact(message) !== message });
   s.status = "running";
   s.error = null;
   save(s);
@@ -330,7 +333,7 @@ export function start(s, message) {
 }
 async function run(s, ctl) {
   try {
-    for (let step = 0, nudges = 0; step < s.settings.maxSteps; step++) {
+    for (let step = 0, nudges = 0, emptyRetries = 0; step < s.settings.maxSteps; step++) {
       if (ctl.signal.aborted) return;
       const size = JSON.stringify(s.messages).length;
       if (
@@ -363,12 +366,32 @@ async function run(s, ctl) {
         effort: s.settings.effort,
       });
       s.lastPromptTokens = r.usage?.input_tokens || r.usage?.prompt_tokens || 0;
+      let msg, validationError;
+      try { msg = validateMessage(r); } catch (error) { validationError = error; }
       let confirmedSource;
-      try { if(sourceRequest.preparedProof) confirmedSource = confirmSourceResponse(s.readLedger, sourceRequest.preparedProof, r); }
+      try { if(!validationError && !ctl.signal.aborted && sourceRequest.preparedProof) confirmedSource = confirmSourceResponse(s.readLedger, sourceRequest.preparedProof, r); }
       catch { s.sourceCacheHealth = { available: false, reason: "source_response_confirmation_unavailable" }; }
       usage(s, r, confirmedSource ? sourceEventReceipt(s, confirmedSource, sourceRequest.budget) : null);
       stopIfAborted(ctl.signal);
-      const msg = validateMessage(r);
+      if (validationError) {
+        const choice = r.choices?.[0], message = choice?.message;
+        if (validationError instanceof ModelResponseError && validationError.modelFailureCategory === 'empty_completion'
+          && Array.isArray(r.choices) && r.choices.length === 1 && choice.finish_reason === 'stop'
+          && message?.role === 'assistant' && !message.content?.trim()
+          && (message.tool_calls == null || Array.isArray(message.tool_calls) && message.tool_calls.length === 0)
+          && message.function_call == null && message.refusal == null
+          && emptyRetries === 0 && step + 1 < s.settings.maxSteps) {
+          emptyRetries++;
+          event(s, 'status', {
+            message: 'Agentaus returned an empty response. Retrying once within the current turn budget; saved tool results are retained.',
+            reason: 'empty_completion', attempt: emptyRetries, nextStep: step + 2,
+          });
+          await yieldToController();
+          stopIfAborted(ctl.signal);
+          continue;
+        }
+        throw validationError;
+      }
       if (r.choices[0].finish_reason === "length" && msg.tool_calls?.length)
         throw Error(
           "Agentaus truncated a tool call. No tool was executed. Continue with a smaller change.",
@@ -462,6 +485,8 @@ async function run(s, ctl) {
             save(s);
           }
         }
+        if (fn.name === "finish_turn" && !result.error)
+          result = checkDesktopCompletion(s, result.status, { signal: ctl.signal }) || result;
         const sourceLedger = sourceState(s);
         const delivery = serializeToolResult(result, { redact });
         const toolMessage = { role: "tool", tool_call_id: call.id, content: delivery.content };

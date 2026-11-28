@@ -1,7 +1,42 @@
 import {
   MAX_IMAGE_BYTES, validateNativeCapture, buildImageAnalysisRequest,
-  validateImageAnalysis, createObservationLease,
+  validateImageAnalysis, imageAnalysisRejectionCode, createObservationLease,
 } from './observation-contract.mjs';
+import { createDesktopVerification } from './desktop-verification.mjs';
+
+const captureFailures = {
+  foreground_window_outside_primary: {
+    errorMessage: 'The foreground window extends beyond the primary display.',
+    recoveryHint: 'Restore or move the window fully onto the primary display, then observe again.',
+  },
+  foreground_window_changed: {
+    errorMessage: 'The foreground window changed during capture.',
+    recoveryHint: 'Keep the target window in front until observation finishes, then observe again.',
+  },
+  foreground_window_unavailable: {
+    errorMessage: 'There is no foreground window to observe.',
+    recoveryHint: 'Bring the target window to the front, then observe again.',
+  },
+  foreground_geometry_unavailable: {
+    errorMessage: 'The foreground window’s visible bounds could not be verified.',
+    recoveryHint: 'Restore the target window and keep it on the primary display, then observe again.',
+  },
+  desktop_locked: {
+    errorMessage: 'The interactive desktop is locked or unavailable.',
+    recoveryHint: 'Unlock the desktop and bring the target window to the front, then observe again.',
+  },
+};
+const legacyCaptureFailures = new Map([
+  ['The foreground window must be fully on the primary display', 'foreground_window_outside_primary'],
+  ['The foreground window changed during observation', 'foreground_window_changed'],
+  ['There is no foreground window', 'foreground_window_unavailable'],
+  ['The interactive input desktop is unavailable or locked', 'desktop_locked'],
+]);
+function knownCaptureFailure(source) {
+  const code = Object.hasOwn(captureFailures, source?.errorCode) ? source.errorCode
+    : legacyCaptureFailures.get(source?.error ?? source?.message);
+  return code ? { errorStage: code, ...captureFailures[code] } : null;
+}
 
 function nativeDiagnostics(source) {
   const project = (value, numbers, flags, strings) => {
@@ -24,7 +59,8 @@ function nativeDiagnostics(source) {
 
 // The production adapter supplies fixed native transport and AgentAU completion.
 // Tests replace those boundaries without reading a screen or submitting input.
-export function createDesktopController({ capture, action, analyse, authorize, now, maxAgeMs = 120000 }) {
+export function createDesktopController({ capture, action, analyse, authorize, now, maxAgeMs = 120000,
+  verification = createDesktopVerification() }) {
   const leases = new Map();
   const permits = new Map();
   let owner = null;
@@ -57,6 +93,7 @@ export function createDesktopController({ capture, action, analyse, authorize, n
     state(sessionID) { return leases.get(sessionID)?.state() ?? { sessionID, available: false, observationID: null, reason: 'none' }; },
     observe(session, { signal, trackUsage } = {}) {
       return exclusive(session, signal, async lease => {
+        const verificationTicket = verification.beginObservation(session, { signal });
         const ticket = lease.begin();
         let stage = 'native_transport_unavailable';
         try {
@@ -64,10 +101,12 @@ export function createDesktopController({ capture, action, analyse, authorize, n
           check(session, signal);
           if (result?.error) {
             lease.invalidate('native_failure');
+            const failure = knownCaptureFailure(result);
             const known = ['capture_spawn_failed', 'capture_timed_out', 'capture_exit_failed', 'capture_file_unavailable',
               'capture_file_read_failed', 'image_decode_failed', 'pixel_decode_failed'];
-            return { error: 'Native screen capture did not produce an available image.',
+            return { error: failure?.errorMessage ?? 'Native screen capture did not produce an available image.',
               errorStage: known.includes(result.errorStage) ? result.errorStage : 'native_capture_failed', inputSubmitted: false,
+              ...(failure ?? {}),
               diagnostics: nativeDiagnostics(result.diagnostics) };
           }
           stage = 'native_result_invalid';
@@ -87,7 +126,10 @@ export function createDesktopController({ capture, action, analyse, authorize, n
           check(session, signal);
           stage = 'image_analysis_invalid';
           const analysis = validateImageAnalysis(nativeCapture, response);
+          stage = 'observation_acceptance_invalid';
           const accepted = lease.accept(ticket, nativeCapture, analysis);
+          stage = 'desktop_verification_record_unavailable';
+          verification.acceptObservation(session, verificationTicket, { signal });
           return {
             observationID: accepted.observationID, capture: accepted.capture,
             analysis: accepted.analysis, actionableTargetCount: accepted.actionableTargetCount,
@@ -98,9 +140,11 @@ export function createDesktopController({ capture, action, analyse, authorize, n
         } catch (error) {
           lease.invalidate(signal?.aborted ? 'stop' : 'native_failure');
           if (signal?.aborted) throw error;
+          const failure = stage === 'native_transport_unavailable' ? knownCaptureFailure(error) : null;
           const diagnostic = / Diagnostic ([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}) saved privately\.$/i.exec(error?.message || '');
-          return { error: 'Desktop observation did not produce validated AgentAU image analysis. No action authority was created.',
-            errorStage: stage, ...(diagnostic ? { diagnosticID: diagnostic[1] } : {}), inputSubmitted: false };
+          return { error: failure?.errorMessage ?? 'Desktop observation did not produce validated AgentAU image analysis. No action authority was created.',
+            errorStage: stage, ...(stage === 'image_analysis_invalid' ? { analysisRejectionCode: imageAnalysisRejectionCode(error) } : {}),
+            ...(failure ?? {}), ...(diagnostic ? { diagnosticID: diagnostic[1] } : {}), inputSubmitted: false };
         }
       });
     },
@@ -113,6 +157,8 @@ export function createDesktopController({ capture, action, analyse, authorize, n
         const cancel = () => permit.revoke();
         signal?.addEventListener('abort', cancel, { once: true });
         try {
+          check(session, signal);
+          verification.beforeInput(session, { signal });
           check(session, signal);
           return await action(permit.request, { signal });
         } finally {

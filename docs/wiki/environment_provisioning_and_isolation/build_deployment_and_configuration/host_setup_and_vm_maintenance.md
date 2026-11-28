@@ -96,6 +96,8 @@ The default port allocation is UI 8820, gateway 8821, and preview 8920. With `--
 
 Configuration writes use owner-only files and refuse unsafe ownership, symlinks or differing existing contents. Full setup creates private state/reservation directories, validates and creates a missing VM, starts it if necessary, and invokes trusted startup binding verification. It prints the Workbench and preview URLs after that function returns. Preview transport still requires an owned application job and its own verification.
 
+VM creation allows up to 60 minutes and shows Lima's progress and errors directly. The separate startup and guest provisioning limits still apply. If creation reaches its deadline, setup preserves the profile and any partial VM and reports how to inspect it. Start only your own partial instance, then rerun the same setup command with `--resume`; a matching running-VM project marker is still required before binding.
+
 ```mermaid
 flowchart TD
   A["Parse setup flags"] --> B["Validate host, Node, owner and workspace"]

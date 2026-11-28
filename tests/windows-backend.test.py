@@ -2,6 +2,8 @@
 import importlib.util
 import pathlib
 import unittest
+import ctypes
+from types import SimpleNamespace
 from unittest.mock import patch
 
 source = pathlib.Path(__file__).resolve().parents[1] / 'desktop/windows_backend.py'
@@ -11,6 +13,40 @@ spec.loader.exec_module(backend_module)
 
 
 class BackendTests(unittest.TestCase):
+    def geometry_fixture(self, visible=(0, 0, 1000, 760), status=0):
+        class Rectangle(ctypes.Structure):
+            _fields_ = [(key, ctypes.c_int32) for key in ('left', 'top', 'right', 'bottom')]
+
+        class Dwm:
+            def DwmGetWindowAttribute(self, hwnd, attribute, pointer, size):
+                self.call = (hwnd, attribute, size)
+                rectangle = ctypes.cast(pointer, ctypes.POINTER(Rectangle)).contents
+                rectangle.left, rectangle.top, rectangle.right, rectangle.bottom = visible
+                return status
+
+        backend = object.__new__(backend_module.WindowsBackend)
+        backend.ctypes = ctypes
+        backend.types = SimpleNamespace(RECT=Rectangle, DWORD=ctypes.c_uint32)
+        backend.dwm = Dwm()
+        backend._process_start = lambda _pid: 1000
+        window = SimpleNamespace(CurrentBoundingRectangle=Rectangle(-8, -8, 1008, 768),
+                                 CurrentProcessId=123, CurrentIsOffscreen=False, CurrentIsPassword=False,
+                                 CurrentName='Owned geometry fixture', CurrentControlType=50032,
+                                 CurrentIsEnabled=True, GetRuntimeId=lambda: (1, 2, 3))
+        backend.automation = SimpleNamespace(ElementFromHandle=lambda _hwnd: window,
+                                             GetFocusedElement=lambda: None)
+        backend.walker = SimpleNamespace(GetFirstChildElement=lambda _element: None)
+
+        def process(_hwnd, pointer):
+            ctypes.cast(pointer, ctypes.POINTER(ctypes.c_uint32)).contents.value = 123
+
+        def title(_hwnd, buffer, _size):
+            buffer.value = 'Owned geometry fixture'
+
+        backend.user = SimpleNamespace(GetForegroundWindow=lambda: 456, GetWindowThreadProcessId=process,
+                                       GetSystemMetrics=lambda index: [1000, 800][index], GetWindowTextW=title)
+        return backend, window
+
     def fake(self):
         backend = object.__new__(backend_module.WindowsBackend)
         backend.user = type('FakeMetrics', (), {'GetSystemMetrics': lambda _, index: [1000, 800][index]})()
@@ -37,6 +73,30 @@ class BackendTests(unittest.TestCase):
         for value in ('ctrl+control+a', 'alt+unknown', 'a+b', 'ctrl+shift+alt+win+super+a', 'shell:whoami', '', 'a\nb'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 backend_module.key_sequence(value)
+
+    def test_visible_dwm_frame_excludes_invisible_uia_borders_without_clipping(self):
+        backend, window = self.geometry_fixture()
+        snapshot = backend.snapshot()
+        self.assertEqual(backend.dwm.call, (456, 9, ctypes.sizeof(backend.types.RECT)))
+        self.assertFalse(backend_module._inside(backend._frame(window), snapshot['display']['bounds']))
+        self.assertEqual(snapshot['frontmost']['window']['frame'], {'x': 0, 'y': 0, 'width': 1000, 'height': 760})
+        self.assertEqual(snapshot['targets'][0]['frame'], snapshot['frontmost']['window']['frame'])
+
+    def test_real_visible_bounds_outside_primary_remain_rejected(self):
+        for rectangle in ((-1, 0, 999, 760), (0, 0, 1001, 760), (0, -1, 1000, 760), (0, 0, 1000, 801)):
+            with self.subTest(rectangle=rectangle):
+                backend, _ = self.geometry_fixture(rectangle)
+                with self.assertRaises(backend_module.DesktopObservationError) as error:
+                    backend.snapshot()
+                self.assertEqual(error.exception.code, 'foreground_window_outside_primary')
+
+    def test_missing_or_invalid_dwm_geometry_is_refused_without_uia_fallback(self):
+        for rectangle, status in (((0, 0, 1000, 760), -1), ((0, 0, 0, 760), 0), ((0, 10, 1000, 5), 0)):
+            with self.subTest(rectangle=rectangle, status=status):
+                backend, _ = self.geometry_fixture(rectangle, status)
+                with self.assertRaises(backend_module.DesktopObservationError) as error:
+                    backend.snapshot()
+                self.assertEqual(error.exception.code, 'foreground_geometry_unavailable')
 
     def test_revoked_before_input_submits_nothing(self):
         backend = self.fake()

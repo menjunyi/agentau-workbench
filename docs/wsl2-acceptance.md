@@ -1,8 +1,8 @@
 # Windows WSL2 deployment acceptance
 
-Passed on 2026-11-28 in [run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472), tested source `19d5f63ba16e1d13212bbc65aec725d3f079359c`. The complete route ran on a Windows Server 2025 x64 hosted machine, with Ubuntu WSL2 hosting the controller and a separate Lima QEMU VM executing project commands.
+Latest full route passed on 2026-11-29 in [run 46159970275](https://github.com/menjunyi/agentau-workbench/actions/runs/46159970275), tested source `0233607934936472b98e9426fe1a80579a3a97a4`. The complete route ran on a Windows Server 2025 x64 hosted machine, with Ubuntu WSL2 hosting the controller and a separate Lima QEMU VM executing project commands.
 
-The [wsl2-environment artifact](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472/artifacts/15261916885) contains the receipts, visible conversation, screenshots and operation recording named below. The ignored local review copy is `.local/wsl2/full-final/wsl2-environment/`; these runtime artifacts are not part of the distributed source.
+The [wsl2-environment artifact](https://github.com/menjunyi/agentau-workbench/actions/runs/46159970275/artifacts/15269766504) contains the receipts, visible conversation, screenshots and operation recording named below. Runtime artifacts are not part of the distributed source.
 
 Expected results:
 
@@ -22,23 +22,33 @@ The environment probe and installation use no provider credential. The full brow
 | Windows and WSL2 | Windows Server 2025 build 26100; Ubuntu 24.04; kernel `6.18.58.1-microsoft-standard-WSL2` | `windows.json`, `ubuntu.txt`, `uname.txt` |
 | Fresh regular-user installation | UID 1000, Node 24.22.3, Lima 2.2.1 and functioning nested KVM; dedicated VM provisioning, root-owned marker attestation and project binding passed | `installation.json`, `setup.txt`, `linux-user.txt` |
 | Private startup | Controller started for the selected project; startup metadata excluded the provider key | `controller-start.json` |
-| Normal browser code task | Real provider preserved numeric addition, added `TypeError` validation and tests, and ran eight passing tests in the dedicated VM | `ui/coding-visible-conversation.txt`, `independent-code-check.txt` |
+| Normal browser code task | Real provider preserved numeric addition, added `TypeError` validation and tests, and ran six passing tests in the dedicated VM | `ui/coding-visible-conversation.txt`, `independent-code-check.txt` |
 | Saved result and reload | The normal project-file viewer reopened the changed source; code and session results persisted after browser reload | `ui/ui-result.json`, `ui/model-created-code-visible.txt`, `ui/03-code-file-browser.png`, `ui/04-code-reloaded-browser.png` |
 | Independent behavior check | Eight numeric cases and nine invalid values for each operand passed: 26 cases, without relying on the model's test file. Verification ran as UID 501 inside the dedicated Linux VM, kernel `7.0.0-34-generic` | `held-out-vm-check.json` |
 | Native Windows desktop task | Explicit session opt-in, three accepted image analyses, submitted typing and clicking, exact native text/button readback, and persistence after browser reload passed | `ui/ui-result.json`, `ui/desktop-visible-conversation.txt`, `ui/07-model-desktop-result.png`, `ui/09-desktop-reloaded-browser.png` |
 | Cleanup | Controller stop, VM stop and WSL distribution termination each returned exit code 0 | `cleanup.json`, `controller-stop.json`, `distributions-final.txt`, `result.json` |
 
-The final delivered host source and independently tested VM source share SHA-256 `26885689da7a396bde0cce98cd152331f37acc1102e0eb53cd60f6e393e646ed`. The captured project-file viewer text includes a path header before the source body. Removing that header at the first blank line, normalizing CRLF and restoring the source's final newline yields the same hash. `ui/ui-result.json` separately records the whole viewer-text hash, including its header.
+The final delivered host source and independently tested VM source share SHA-256 `5a70e0b3080241d05cf04fb9b92edd075bc950559d22fde0e465deb6dd5b3e64`. The captured project-file viewer text includes a path header before the source body. Removing that header at the first blank line, normalizing CRLF and restoring the source's final newline yields the same hash. `ui/ui-result.json` separately records the whole viewer-text hash, including its header.
 
-Desktop observation required recovery: four of seven `computer_observe` attempts returned `image_analysis_invalid` and granted no input authority. Three accepted image analyses supported exactly two successful submitted actions, `type` and `click`. The desktop session made no shell calls. Independent Win32 readback verified text `AgentAU WSL2 acceptance feb78e9eff90` and title `AgentAU fixture clicked feb78e9eff90`; the final screenshot shows the typed result. This completed route does not establish reliable provider analysis on every attempt or compatibility with arbitrary applications.
+Three genuine image analyses passed with no rejected analysis in this run. Exactly two submitted actions formed the ordered receipt sequence `observe → type → observe → click → observe`. Independent Win32 readback verified text `Harness 测试成功 0fc346b45d71` and title `AgentAU fixture clicked 0fc346b45d71`. The direct-literal review resolved `text_ref` to SHA-256 `65981b55a792b4ec699b42fc2800aeb484625333385484908156d33c4a298a5a`, matching the actual text. Reload preserved session opt-in and the native field/button result. No desktop-session shell call was needed.
+
+The UI viewer's whole-text SHA-256 is `f82a33080ef0618be79232bea71df017976a02eb3cb252d5bee5ad1781247c7c`; removing the path header and restoring the final source newline independently produced the delivered/VM hash above. `held-out-vm-check.json` records all 26 cases as passed with `modelTestsUsed: false`. The calculator tests ran inside the dedicated VM; the WSL host comparison used a fingerprint without executing the model-written module.
+
+The empty-primary-reply retry branch was not observed in this successful run; its bounded behavior is covered by source regression tests. Provider screenshot interpretation and semantic text-span selection remain fallible.
 
 ## Operation recording
 
-The artifact includes `ui/windows-wsl2-operation.mp4`: H.264, 1024×768, 334 frames at 2 fps, duration 167 seconds. Full-file decoding passed. SHA-256: `c85bf5c0ce5758c76d9df11a7cb0eba49dbac57f737ead7caa704db6b6de8140`. Interactive browser playback was reviewed continuously from 0 to 167 seconds and ended without a media error. The entry screen, code result, typed field, clicked fixture title and final result were visually reviewed. The private review receipt is `.local/wsl2/full-final/playback-review.json`.
+The artifact includes `ui/windows-wsl2-operation.mp4`: H.264, 1024×768, 368 frames at 2 fps, duration 184 seconds. SHA-256: `0774e11d69a67e8caddb7b08d66bc97ca59f1551bb43df4c1d0d6f0647f1b44e`. Independent full-file decoding returned exit code 0. Interactive browser playback ran continuously from 0 to 184 seconds at 2× speed, reached the ended state and reported no media error. The entry, delivered code, exact Chinese field, clicked title and final result were visually reviewed. Private review receipts retain playback and hash results.
 
 ## Scope and limits
 
 This is real Windows Server 2025 x64 and WSL2 acceptance on a hosted machine. Physical Windows 11 deployment, Intel Mac deployment and Linux ARM64 deployment remain unverified. Linux Wayland input, multiple active monitors, locked/UAC secure desktops and inaccessible controls remain outside the documented desktop path. The tested host used KVM; slower software-only TCG execution was not tested by this run. Browser reload persistence does not add controller-restart, compaction or recovery acceptance. Stop/revocation contract checks remain separate from this model-driven fixture flow.
+
+## Historical runs
+
+The earlier complete [run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472) passed at `19d5f63ba16e1d13212bbc65aec725d3f079359c`: eight VM tests, 26 held-out cases, three accepted analyses and native text/button readback. Four invalid analyses were rejected among seven observation attempts. Its [artifact](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472/artifacts/15261916885) retains the separate 167-second recording and receipts.
+
+Three subsequent repair attempts failed before the current pass: [46154169693](https://github.com/menjunyi/agentau-workbench/actions/runs/46154169693) lacked a genuine final observation; [46156044586](https://github.com/menjunyi/agentau-workbench/actions/runs/46156044586) stayed blocked after invalid post-click analyses; [46158346117](https://github.com/menjunyi/agentau-workbench/actions/runs/46158346117) had two valid analyses but an empty primary reply before final observation. Their final verification/held-out checks were incomplete; all cleanup results were zero. The [acceptance history](acceptance.md#provisional-feedback-repair-checks--2026-11-29) records the repairs and diagnostic limits.
 
 ## Earlier installation checkpoint
 

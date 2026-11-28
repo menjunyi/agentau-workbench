@@ -69,7 +69,7 @@ def main():
         return {'status': 'unsupported', 'desktopInputSubmitted': False, 'reason': 'This live fixture requires Windows'}
     if len(sys.argv) == 3 and sys.argv[1] == '--fixture-window':
         fixture_window(sys.argv[2]); return None
-    from windows_backend import WindowsBackend
+    from windows_backend import WindowsBackend, DesktopObservationError, _inside
     report = WindowsBackend.doctor()
     if not report['available']:
         return {'status': 'unsupported', 'desktopInputSubmitted': False, 'reason': report['reason']}
@@ -86,6 +86,10 @@ def main():
     user.SendMessageTimeoutW.restype = wintypes.LPARAM
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.IsZoomed.argtypes = [wintypes.HWND]
+    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
     try:
         import threading
         ready, failure = [], []
@@ -140,8 +144,57 @@ def main():
             time.sleep(0.05)
         if title.value != 'AgentAU fixture clicked ' + nonce:
             raise RuntimeError('The owned BUTTON click did not reach its event handler')
+
+        def owned_fixture():
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value != child.pid or int(backend.user.GetForegroundWindow() or 0) != hwnd:
+                raise RuntimeError('The owned foreground fixture changed before its geometry check')
+
+        owned_fixture()
+        user.ShowWindow(hwnd, 3)
+        deadline = time.monotonic() + 3
+        while not user.IsZoomed(hwnd) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not user.IsZoomed(hwnd):
+            raise RuntimeError('The owned window did not maximize')
+        time.sleep(0.2)
+        owned_fixture()
+        raw_uia = backend._frame(backend.automation.ElementFromHandle(hwnd))
+        rectangle = wintypes.RECT()
+        if not user.GetWindowRect(hwnd, ctypes.byref(rectangle)):
+            raise RuntimeError('The maximized Win32 fixture rectangle was unavailable')
+        raw_win32 = {'x': rectangle.left, 'y': rectangle.top,
+                     'width': rectangle.right - rectangle.left, 'height': rectangle.bottom - rectangle.top}
+        maximized = backend.snapshot()
+        visible = maximized['frontmost']['window']['frame']
+        primary = maximized['display']['bounds']
+        if maximized['frontmost']['pid'] != child.pid or not _inside(visible, primary) or not maximized['targets']:
+            raise RuntimeError('The maximized owned window did not provide bounded visible targets')
+        if any(not _inside(target['frame'], visible) or not _inside(target['frame'], primary) for target in maximized['targets']):
+            raise RuntimeError('A maximized target escaped the visible primary window')
+        geometry = {'rawUIAFrame': raw_uia, 'rawWin32Frame': raw_win32, 'visibleDWMFrame': visible,
+                    'primaryBounds': primary, 'previousUIAContainmentWouldReject': not _inside(raw_uia, primary),
+                    'maximizedObservationAccepted': True}
+
+        owned_fixture()
+        user.ShowWindow(hwnd, 9)
+        if not user.SetWindowPos(hwnd, None, -100, 40, 600, 240, 0x0014):
+            raise RuntimeError('The owned off-primary negative fixture could not be positioned')
+        time.sleep(0.2)
+        owned_fixture()
+        try:
+            backend.snapshot()
+        except DesktopObservationError as error:
+            if error.code != 'foreground_window_outside_primary':
+                raise
+            geometry['offPrimaryObservationRejected'] = True
+        else:
+            raise RuntimeError('A genuinely off-primary window was accepted')
         return {'status': 'passed', 'desktopInputSubmitted': submitted, 'fixturePID': child.pid,
-                'checks': ['owned-foreground-process', 'focused-uia-edit', 'sendinput-text-readback', 'primary-png', 'uia-button-click-readback']}
+                'checks': ['owned-foreground-process', 'focused-uia-edit', 'sendinput-text-readback', 'primary-png',
+                           'uia-button-click-readback', 'maximized-visible-dwm-bounds', 'off-primary-window-rejected'],
+                'geometry': geometry}
     finally:
         if hwnd:
             owner = wintypes.DWORD()

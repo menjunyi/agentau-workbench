@@ -6,7 +6,7 @@ Start with the [installation and startup guide](../environment_provisioning_and_
 
 ## Source and verification scope
 
-Generated on 2026-11-28 from the local checkout, including `event-pages.mjs`, `runtime.mjs`, `server.mjs`, `public/index.html`, and `public/app.js`. The source was reconciled against commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. [Source fingerprints](../source_snapshot.md) identify the reviewed content. Recheck source before using these instructions after an update.
+Generated on 2026-11-28 from the local checkout, including `event-pages.mjs`, `runtime.mjs`, `server.mjs`, `public/index.html`, and `public/app.js`. The source was reconciled against commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. [Source fingerprints](../source_snapshot.md) identify the reviewed content. Recheck source before using these instructions after an update. The empty-primary-reply recovery subsection was separately reconciled against `e2a18c5` on 2026-11-29; other sections retain their earlier review scope.
 
 The [portable release design](../../portable-release-design.md) defines the intended platform boundary. This documentation records source behavior, not successful installation, model, VM, or desktop acceptance. No such acceptance was executed for this documentation change.
 
@@ -103,6 +103,12 @@ Before changing settings or restarting work, allow the active controller to unwi
 | `interrupted` | A stored `running`, `waiting`, or `tool` session was loaded after restart; continue after checking actual project state |
 
 Restart loading does not convert a stored `compacting` status to `interrupted`. If that status persists after restart, use Stop before changing settings or requesting compaction. A status or completion marker is controller state, not independent acceptance evidence.
+
+### Empty primary replies
+
+If the primary provider returns one blank assistant reply with finish reason `stop`, no tool calls, legacy function call or refusal, the runtime can display a fixed retry status and request the next model round once. This requires a typed `empty_completion` validation failure and a remaining round in the current limit. It consumes that round; a second empty reply is an error. The empty reply adds no executable message, dispatches no tool and does not replay saved actions. Its reported usage is counted, and private structural diagnostics remain available when storage succeeds.
+
+Stop can cancel before the additional request. Image-analysis failures, native input, HTTP errors and filtered/truncated replies are outside this retry. Saved context and journal results remain intact, while desktop completion still needs a real accepted post-input observation. See [the exact recovery conditions](model_transport_and_diagnostics.md#one-bounded-empty-primary-reply-retry).
 
 ### Compact long sessions
 

@@ -95,7 +95,9 @@ py -3 -m pip install -r "\\wsl.localhost\Ubuntu\home\YOUR_USER\agentau-workbench
 
 Run the Node doctor command above from the WSL checkout. It detects WSL, resolves the helper with `/usr/bin/wslpath`, and calls Windows PowerShell at `/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` to launch `py -3`. Windows interoperability and localhost forwarding to the short-lived WSL permit bridge must work. Running the Python helper directly with Linux `python3` checks Linux rather than the Windows route.
 
-The implemented `desktop/windows_backend.py` uses Windows UI Automation, mss/Pillow screenshots and ordinary SendInput events. Its neutral native fixture passed in [CI run 46135251169](https://github.com/menjunyi/agentau-workbench/actions/runs/46135251169), verifying targets, capture, typed-text readback and a button event. Use the same Windows user for the desktop helper and ordinary target applications. Locked/UAC secure desktops and inaccessible controls are outside the documented path. The [complete WSL2-to-Windows route](../../wsl2-acceptance.md) passed separately on Windows Server 2025 x64, including three accepted model image analyses, native typing/clicking and result readback. Four invalid observation analyses were rejected during that run; arbitrary application compatibility and physical Windows 11 deployment remain unverified.
+The implemented `desktop/windows_backend.py` uses Windows UI Automation, mss/Pillow screenshots and ordinary SendInput events. Its neutral native fixture passed at revision `fba4ee5` in [CI run 46152329365](https://github.com/menjunyi/agentau-workbench/actions/runs/46152329365), verifying targets, capture, typed-text readback, a button event, maximized-window observation and rejection of a window partly outside the primary display. The fixture reproduced invisible borders extending beyond the primary display in UIA/Win32 geometry while DWM visible bounds remained inside it. Windows now uses those DWM bounds in physical pixels for foreground-window proof. All accessibility targets must still fit inside both the visible window and the primary display; unavailable or invalid DWM geometry is refused. The [adapter checks](../../../desktop/README.md#checks-and-input-authorization) record the observed dimensions.
+
+Use the same Windows user for the desktop helper and ordinary target applications. Locked/UAC secure desktops and inaccessible controls are outside the documented path. The latest [complete WSL2-to-Windows route](../../wsl2-acceptance.md) passed separately on Windows Server 2025 x64 at source `0233607`, including three genuine accepted model image analyses, exact source-reference Chinese typing, a click, independent native readback and reload persistence. No analysis was rejected in that run. Earlier failed attempts retain their own evidence; arbitrary application compatibility and physical Windows 11 deployment remain unverified.
 
 Portable **Desktop permissions** returns check-only readiness. It neither opens the macOS permission UI nor grants permissions or enables the session automatically. `permissionWindowState` reports portable mode as closed, with any saved receipt.
 
@@ -114,11 +116,48 @@ For example: “Observe the neutral editor window, identify its focused text fie
 | --- | --- | --- |
 | `click`, `double_click`, `move` | None | Current selected enabled, unprotected target |
 | `drag` | `endTargetID` | Both targets selected from the same observation |
-| `type` | `text` | Nonempty, at most 4096 characters; observed focus required |
+| `type` | Exactly one of `text_ref` or `text` | `text_ref` selects an admitted human source span; resolved text is nonempty and at most 4096 UTF-16 units; observed focus required |
 | `key` | `key` | Bounded chord, at most 64 characters, no CR/LF; observed focus and backend-supported chord required |
 | `scroll` | `amount` | Nonzero integer from -1000 to 1000 |
 
 These are agent tool arguments, not settings a user must enter manually. Raw coordinates and caller-supplied accessibility paths are rejected. The controller derives target centers from native geometry; serialized authorization contains target provenance rather than an arbitrary coordinate API.
+
+### Structured native-image response
+
+[`buildImageAnalysisRequest`](../../../observation-contract.mjs) retains the `agentaus_image_analyse` native image feature and requires one strict `json_schema` response. Its seven required fields are `version`, `captureID`, `imageSHA256`, `displayID`, `summary`, `targets` and `visionCandidates`; every object is closed. Version and capture/image/display identity are exact enums. Selected target IDs are restricted to the supplied enabled, unprotected native targets, or an empty array when none are eligible. Text and array sizes and individual box components are bounded. The provider documents this wire option under [response_format](https://agentaus.com.au/eng/docs/developers/chat-completions-api#response_format).
+
+The request explicitly requires fully visible image boxes with `x >= 0`, `y >= 0`, positive width/height, `x + width <= image.pixelWidth` and `y + height <= image.pixelHeight`. An uncertain box can be omitted; an empty `visionCandidates` array is valid. The response validator independently retains complete-box containment, exact identity, closed-field and unique eligible-target checks. It accepts no prose, Markdown wrapper or trailing text. A structured response can still be semantically wrong or fail geometry validation. Vision-only regions remain informational and never establish input authority.
+
+The tools adapter forwards this request's `response_format` through the model transport's optional `responseFormat` argument. Ordinary coding calls omit it. A rejected response exposes only a fixed `analysisRejectionCode`, not provider text:
+
+| Rejection code | Failed check |
+| --- | --- |
+| `request_context_invalid`, `request_expired` | Matching live observation request or freshness |
+| `response_envelope_invalid` | One complete assistant choice, finish reason `stop`, no returned tool call |
+| `response_json_invalid`, `response_schema_invalid` | One bounded JSON object, unique keys and closed fields |
+| `capture_identity_mismatch` | Exact version, capture ID, image digest and display ID |
+| `target_selection_invalid` | Unique, observed, enabled and unprotected native target IDs |
+| `vision_geometry_invalid` | Valid nonempty boxes wholly inside the image |
+
+`image_analysis_invalid` is separate from transport failure, `observation_acceptance_invalid` and `desktop_verification_record_unavailable`. Any failure invalidates the observation lease. The [sanitized image probe receipt](../../evidence/desktop-image-format-review-20261129.json) and [provisional acceptance record](../../acceptance.md#provisional-feedback-repair-checks--2026-11-29) distinguish format diagnostics from live observation acceptance and native input.
+
+### Direct human-literal text
+
+Before capture, [`desktop-text-contract.mjs`](../../../desktop-text-contract.mjs) asks the configured Agentaus provider to classify the current human text-entry task. This review receives verified controller-recorded human events, without assistant plans, screen contents or tool output. It returns only a scope and integer source-event/UTF-16 span positions. The controller verifies the source hash, redaction status, available source index and complete Unicode boundaries, then copies the selected source itself. It preserves the admitted characters, spaces and line endings without asking the model to regenerate them.
+
+For `direct_literal`, the observation's `textInputReview.literalTextRefs` exposes opaque IDs with source/hash/span metadata. The agent should send `computer_action` with `action: "type"` and the chosen `text_ref`; the controller replaces that ref with the exact source text before planning and issuing native authorization. An explicit `text` remains supported only when it equals a complete admitted literal. Supplying both fields, an unknown/stale ref or a changed literal is refused and invalidates the current observation. Refs are bound to the session, current run and human-context fingerprint. Direct-literal mode also refuses printable spelling and paste shortcuts; target, focus and native permit checks remain separate.
+
+The review has a 60-second deadline, at most three attempts per run, and runs before the capture lease clock starts. Eligible recent human history has a bounded index; legacy, redacted or over-budget sources cannot establish an admitted span. Uncertain, invalid or unavailable review refuses capture/input. A later full instruction can supply the missing verified source. Ordinary repeated observations in the same unchanged run can reuse the admitted review.
+
+Scope and span selection still depend on model interpretation. The model can select the wrong task or boundaries; exact source copying only preserves the span it admitted. Composition, translation, copying screen/file text and mixed text-entry tasks are `outside_scope` and retain ordinary `text` behavior without this literal protection. This guard proves neither the application's final contents nor general instruction-following. Obtain a fresh observation to verify the actual result. The [provisional repair record](../../acceptance.md#provisional-feedback-repair-checks--2026-11-29) separates the real-provider review probe from native input and complete WSL2 acceptance.
+
+### Post-input completion
+
+[`desktop-verification.mjs`](../../../desktop-verification.mjs) records pending verification before native input transport runs. The session write must succeed first. Each input attempt advances a generation; only a real later observation accepted by the controller for that session and generation can clear the pending state. Capture failures, invalid analysis, cancelled observations, assistant prose and replayed observation results cannot clear it. Stop, desktop disablement and stored-session reload preserve the requirement.
+
+Both the tool dispatcher and runtime check pending verification before accepting `finish_turn` with `completed_increment`, including a replayed historical finish result. Refusal returns `desktop_verification_required` and directs the agent to `computer_observe`. `blocked` and `needs_input` remain available for honest unresolved work and do not clear pending state. Sessions without unverified desktop input can complete ordinary coding work. Legacy journals with uncertain desktop actions conservatively require a real new observation.
+
+This gate establishes actual post-input capture and schema-validated image analysis. It does not establish that the model interpreted the screen correctly or that every claimed requirement passed. The complete WSL2 fixture separately checks native text/button readback and the real receipt order `observe → type → observe → click → observe`; prose resembling a tool result is not evidence.
 
 The production controller allows at most 120 seconds from observation start, including capture and analysis. The lease factory's standalone default is 30 seconds. A new observation replaces the previous one. Planning any action consumes the observation, including refused plans; obtain another observation after a failure. Starting another session's desktop operation invalidates the earlier session's observation. Concurrent desktop operations are refused.
 
@@ -128,7 +167,9 @@ The production controller allows at most 120 seconds from observation start, inc
 flowchart LR
   A["Workbench UI and session settings"] --> B["server.mjs and runtime.mjs"]
   B --> C["tools.mjs desktop adapter"]
+  C --> T["desktop-text-contract.mjs human source-span review"]
   C --> D["desktop-controller.mjs"]
+  D --> U["desktop-verification.mjs durable post-input requirement"]
   D --> E["observation-contract.mjs leases and validation"]
   D --> F["action-authorization.mjs private permits"]
   D --> G["Native capture or input transport"]
@@ -198,13 +239,22 @@ Revocation removes only an unchanged permit file; a replaced foreign path is pre
 
 ## Troubleshooting and verification
 
+Known capture failures retain a fixed, allowlisted reason and recovery guidance in the tool result, with `errorStage`, `errorMessage` and `recoveryHint`. The UI displays the reason and recovery above the result JSON. Unrecognized helper text and transport stderr stay out of the observation error message. A failed observation submits no input and creates no action authority.
+
 | Result or symptom | Next step |
 | --- | --- |
 | Desktop unavailable | Check saved mode and capability reason; portable mode needs a successful runtime doctor |
 | Permission window waiting | Complete or close the existing helper window; do not treat pending as a receipt |
 | `native_transport_unavailable` or capture failure | Inspect bounded native diagnostics and OS permissions/session readiness |
+| `foreground_window_outside_primary` | Restore or move the visible window fully onto the primary display, then observe again |
+| `foreground_window_changed` | Keep the target window in front until observation finishes, then observe again |
+| `foreground_window_unavailable` or `foreground_geometry_unavailable` | Bring or restore the target window on the primary display, then observe again; unverified geometry remains refused |
+| `desktop_locked` | Unlock the ordinary desktop and bring the target window to the front, then observe again |
+| `desktop_verification_required` | Run a real new observation after the latest input, or report the unresolved work with `blocked`/`needs_input` |
 | `native_result_invalid` | Check image/metadata bounds and supported primary-display geometry |
-| `image_analysis_unavailable` or `image_analysis_invalid` | Check provider/key diagnostics; incomplete or mismatched analysis creates no authority |
+| `image_analysis_unavailable` | Check bounded provider/key diagnostics; a failed request creates no authority |
+| `image_analysis_invalid` | Inspect the fixed `analysisRejectionCode`; malformed, mismatched or out-of-image analysis remains refused |
+| `observation_acceptance_invalid` or `desktop_verification_record_unavailable` | Obtain a new observation after resolving freshness or private-state persistence; pending verification remains intact |
 | Zero selected targets | Use an app/control exposing accessibility metadata; a vision box cannot substitute |
 | Obsolete observation, changed target or focus | Bring the intended window into place and observe again |
 | Another operation still running | Wait or Stop the owning task, then obtain a new observation |

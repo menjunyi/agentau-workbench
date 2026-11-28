@@ -33,7 +33,43 @@ Use the actual WSL distribution, username and checkout path. The workbench resol
 
 Run the Node doctor command above from the WSL checkout to check the Windows helper. Calling `python3 desktop/portable_desktop.py doctor` directly inside WSL checks its Linux display instead. Native Windows Python is the desktop helper; the coding server and project VM run under WSL2.
 
+Keep the visible foreground window fully on the primary display. Windows uses DWM extended frame bounds in physical pixels to exclude invisible resize borders, including those around a maximized window. Every accessibility target must still fit inside both that visible window and the primary display. Missing or invalid DWM geometry is refused.
+
 Administrator/UAC secure desktops, locked sessions and controls without accessibility metadata are unsupported. Run the workbench and ordinary target applications under the same Windows user. The adapter does not elevate privileges or grant OS permissions.
+
+## Structured image analysis
+
+Native observation keeps the provider's `agentaus_image_analyse` feature and requests a strict JSON-schema response with seven closed fields: `version`, `captureID`, `imageSHA256`, `displayID`, `summary`, `targets` and `visionCandidates`. The schema fixes the version and exact capture/image/display identity, permits only eligible enabled, unprotected native target IDs, and bounds text, arrays and box components. If no native target is eligible, the selected-target array must be empty. See the provider's [response-format contract](https://agentaus.com.au/eng/docs/developers/chat-completions-api#response_format).
+
+The prompt requires every informational box to remain fully inside the image: nonnegative `x`/`y`, positive width/height, `x + width <= image.pixelWidth` and `y + height <= image.pixelHeight`. The validator still checks these conditions, exact identity, closed fields and unique eligible targets after the provider responds. Prose, Markdown fences, trailing text and invalid geometry remain refused. Vision-only boxes cannot authorize input; selected native accessibility targets remain required.
+
+A rejected analysis returns `errorStage: "image_analysis_invalid"` and a fixed `analysisRejectionCode`, such as `response_json_invalid`, `capture_identity_mismatch`, `target_selection_invalid` or `vision_geometry_invalid`, without provider response text. Transport failure, observation acceptance failure and verification-state write failure use distinct stages. An invalid observation grants no action authority. The bounded [probe summary](../docs/evidence/desktop-image-format-review-20261129.json) records response-format checks; the complete Windows WSL2 fixture route passed in the [acceptance record](../docs/acceptance.md#provisional-feedback-repair-checks--2026-11-29).
+
+## Exact human text
+
+For a task that directly asks to type supplied text unchanged, a separate Agentaus review runs before capture. It receives controller-recorded human instructions and returns a scope plus source-event and UTF-16 span positions. It never regenerates the selected text. The controller checks the source hash and Unicode boundaries, then copies the selected source itself, preserving its characters, spaces and line endings.
+
+An admitted observation includes `textInputReview.literalTextRefs`. For `computer_action` with `action: "type"`, the agent should use one of those IDs as `text_ref`. The controller resolves it to the source text before native authorization. Supply exactly one of `text_ref` or `text`; an explicit `text` in direct-literal mode must equal a complete admitted source span. Stale or unknown refs and changed text are refused. Existing target, focus, one-use permit and Stop checks still apply. Spelling and paste shortcuts cannot bypass the direct-literal check.
+
+The semantic model can still choose the wrong scope or source span. Composition, translation, copying screen/file text and mixed text-entry tasks remain outside this literal guard and use ordinary `text` mode. An uncertain, invalid or unavailable review refuses capture/input; restate the full instruction if its verified source is unavailable. Review has a 60-second deadline and at most three attempts per run. Exact submitted text does not prove the final application contents; observe again to verify the result. See the [provisional repair evidence](../docs/acceptance.md#provisional-feedback-repair-checks--2026-11-29) for the bounded checks performed so far.
+
+## Completion after desktop input
+
+Before native input, the controller saves a pending-verification state in the session. `finish_turn` with `completed_increment` is refused until a later real `computer_observe` completes capture and accepted image analysis for the current session and input generation. Assistant prose, reported checks and replayed observation results cannot clear this state. Stop, desktop disablement and session reload preserve it. A failed state write prevents native input.
+
+`blocked` and `needs_input` can report unresolved verification and leave the pending state intact. Sessions without unverified desktop input can still finish coding work normally. An accepted observation proves that a real capture/analysis path ran; it does not prove that the model's description or conclusion is correct. Check the visible result before reporting success.
+
+## Capture errors
+
+Known capture failures show a specific reason and recovery guidance above the tool result JSON. The controller supplies fixed `errorStage`, `errorMessage` and `recoveryHint` values for these causes; unrecognized helper text and transport stderr stay out of the observation error message. A failed observation creates no action authority and submits no input.
+
+| Capture cause | Recovery |
+| --- | --- |
+| `foreground_window_outside_primary` | Restore or move the visible window fully onto the primary display, then observe again |
+| `foreground_window_changed` | Keep the target window in front until observation finishes, then observe again |
+| `foreground_window_unavailable` | Bring the target window to the front, then observe again |
+| `foreground_geometry_unavailable` | Restore the target window on the primary display, then observe again; unverified geometry remains refused |
+| `desktop_locked` | Unlock the ordinary desktop and bring the target window to the front, then observe again |
 
 ## Checks and input authorization
 
@@ -55,3 +91,5 @@ dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/agentau-openbox.log 2>&1 & 
 ```
 
 OS-level smoke checks establish capture/accessibility/input behavior only. They do not establish end-to-end model understanding of screenshots or every application's compatibility. Keep those acceptance results separate.
+
+The Windows fixture passed at revision `fba4ee5` in [CI run 46152329365](https://github.com/menjunyi/agentau-workbench/actions/runs/46152329365). Its owned maximized window reported UIA/Win32 bounds `(x=-8, y=-8, width=1040, height=736)`, DWM visible bounds `(0, 0, 1024, 720)` and primary-display bounds `(0, 0, 1024, 768)`. The previous UIA containment check would reject it; the visible-bounds observation passed. Moving the owned window partly off the primary display was still rejected. The fixture also verified typed-text readback, a button event and primary-display PNG capture. Physical Windows 11 and arbitrary application compatibility remain unverified; see the separate [WSL2 acceptance record](../docs/wsl2-acceptance.md).
