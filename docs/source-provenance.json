@@ -77,6 +77,7 @@
     "scripts/project-activate.mjs": "68b551c6d8d04cd267806c9356a3517db6d7a5b6f0c33eb1e385c13c9ce6071a",
     "scripts/service-stage.py": "1fbe95b7c32397e7041c92ec045a6e8e297f74fe425585e0888f6aea425e65ca",
     "scripts/job-guard.py": "00210dd55408b67f13de59ae2f4e476be29e4b094624ecb06346c7142ba082d1",
-    "skills/build-project/SKILL.md": "34ca17351336b9e112bac8c9327e604fa74b7a8645b8158a8f1599ef49a8d954"
+    "skills/build-project/SKILL.md": "34ca17351336b9e112bac8c9327e604fa74b7a8645b8158a8f1599ef49a8d954",
+    "bootstrap.py": "d3756610b550b1ed330c3db62870fbf1b581c42e317df818735e5b46380303c4"
   }
 }
