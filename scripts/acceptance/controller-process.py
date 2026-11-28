@@ -27,14 +27,28 @@ def main():
         record = json.loads(pid_file.read_text())
         pid = record['pid']
         command_file = Path('/proc') / str(pid) / 'cmdline'
-        if command_file.exists() and command_file.read_bytes():
-            command = command_file.read_bytes().split(b'\0')
-            if command_file.stat().st_uid != os.getuid() or str(root / 'server.mjs').encode() not in command:
+
+        def current_command():
+            try:
+                return command_file.read_bytes()
+            except FileNotFoundError:
+                return b''
+
+        command = current_command()
+        if command:
+            if str(root / 'server.mjs').encode() not in command.split(b'\0'):
                 raise RuntimeError('The recorded PID is not the acceptance server; refusing to signal it.')
-            os.kill(pid, signal.SIGTERM)
+            try:
+                if command_file.stat().st_uid != os.getuid():
+                    raise RuntimeError('The acceptance server has a different owner.')
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except FileNotFoundError:
+                pass
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
-                if not command_file.exists() or not command_file.read_bytes():
+                if not current_command():
                     break
                 time.sleep(0.1)
             else:

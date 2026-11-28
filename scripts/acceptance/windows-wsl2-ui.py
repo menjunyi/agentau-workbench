@@ -163,7 +163,9 @@ class Browser:
         from selenium.webdriver.common.keys import Keys
         from selenium.webdriver.support.ui import WebDriverWait, Select
         from selenium.webdriver.common.action_chains import ActionChains
+        from selenium.webdriver.common.actions.wheel_input import ScrollOrigin
         self.By, self.Keys, self.Select, self.ActionChains = By, Keys, Select, ActionChains
+        self.ScrollOrigin = ScrollOrigin
         options = webdriver.EdgeOptions()
         options.add_argument('--start-maximized')
         options.add_argument('--no-first-run')
@@ -241,7 +243,31 @@ class Browser:
             try:
                 details = element.find_element(self.By.CSS_SELECTOR, 'details.tool-metadata')
                 if details.get_attribute('open') is None:
-                    details.find_element(self.By.TAG_NAME, 'summary').click()
+                    summary = details.find_element(self.By.TAG_NAME, 'summary')
+                    self.ActionChains(self.driver).scroll_to_element(summary).perform()
+                    html = self.driver.find_element(self.By.TAG_NAME, 'html')
+                    scroll_top = html.get_property('scrollTop')
+                    header_rect = self.driver.find_element(self.By.TAG_NAME, 'header').rect
+                    composer = self.element('composer').rect
+                    safe_top = header_rect['y'] - scroll_top + header_rect['height'] + 8
+                    safe_bottom = composer['y'] - scroll_top - 8
+                    if safe_bottom <= safe_top:
+                        raise RuntimeError('The sticky UI leaves no visible space for its result disclosure')
+                    target = summary.rect
+                    delta = round(target['y'] - scroll_top + target['height'] / 2 - (safe_top + safe_bottom) / 2)
+                    # Wheel over the outer margin, outside the nested event scroller.
+                    main_rect = self.driver.find_element(self.By.TAG_NAME, 'main').rect
+                    margin_x = round(main_rect['x'] - html.get_property('scrollLeft') + 12)
+                    self.ActionChains(self.driver).scroll_from_origin(self.ScrollOrigin.from_viewport(margin_x, 120), 0, delta).perform()
+                    def exposed(_):
+                        offset = html.get_property('scrollTop')
+                        top = self.driver.find_element(self.By.TAG_NAME, 'header').rect
+                        bottom = self.element('composer').rect
+                        position = summary.rect
+                        center = position['y'] - offset + position['height'] / 2
+                        return top['y'] - offset + top['height'] + 8 < center < bottom['y'] - offset - 8
+                    self.wait.until(exposed)
+                    summary.click()
                 result = json.loads(details.find_element(self.By.TAG_NAME, 'pre').text)['result']
             except (ValueError, TypeError):
                 result = None

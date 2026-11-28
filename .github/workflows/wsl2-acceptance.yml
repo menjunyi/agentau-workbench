@@ -101,12 +101,17 @@ jobs:
         if: inputs.full_path
         shell: pwsh
         run: |
-          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; cd "$AGENTAU_ACCEPTANCE_WORKSPACE"; node --test calculator.test.mjs; git diff --check; git diff --stat' | Tee-Object artifacts/wsl2/independent-code-check.txt
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; cd "$AGENTAU_ACCEPTANCE_WORKSPACE"; git diff --check; git diff --stat; limactl shell --workdir "$AGENTAU_ACCEPTANCE_WORKSPACE" agentau-w2 node --test calculator.test.mjs' | Tee-Object artifacts/wsl2/independent-code-check.txt
           if ($LASTEXITCODE -ne 0) { throw 'Independent changed-code verification failed.' }
           wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; limactl shell agentau-w2 node --input-type=module - "$AGENTAU_ACCEPTANCE_WORKSPACE/calculator.mjs" < "$AGENTAU_ACCEPTANCE_REPO/scripts/acceptance/verify-calculator.mjs"' | Tee-Object artifacts/wsl2/held-out-vm-check.json
           if ($LASTEXITCODE -ne 0) { throw 'Held-out behavior verification in the dedicated VM failed.' }
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; sha256sum "$AGENTAU_ACCEPTANCE_WORKSPACE/calculator.mjs"' | Tee-Object artifacts/wsl2/delivered-source.sha256
+          if ($LASTEXITCODE -ne 0) { throw 'Delivered host-source fingerprinting failed.' }
           $receipt = Get-Content artifacts/wsl2/held-out-vm-check.json -Raw | ConvertFrom-Json
-          if ($receipt.status -ne 'passed') { throw 'The held-out VM check returned no passing receipt.' }
+          $hostHash = ((Get-Content artifacts/wsl2/delivered-source.sha256 -Raw).Trim() -split '\s+')[0]
+          if ($receipt.status -ne 'passed') { throw 'The independent behavior check returned no passing receipt.' }
+          if ($hostHash -notmatch '^[a-f0-9]{64}$' -or $receipt.sourceSHA256 -ne $hostHash) { throw 'The tested VM source differs from the final delivered host source.' }
+          if ($receipt.runtime.uid -ne 501 -or $receipt.runtime.platform -ne 'linux' -or $receipt.runtime.kernel -match 'microsoft') { throw 'The independent behavior check did not execute inside the dedicated VM.' }
       - name: Collect only non-secret installation evidence and stop the test controller
         if: always() && inputs.full_path
         shell: pwsh

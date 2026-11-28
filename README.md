@@ -2,6 +2,8 @@
 
 A local Agentaus workbench that reads and changes a selected code repository, runs commands in a dedicated Linux VM, and keeps sessions and tool results on your computer. Optional desktop adapters provide screen observation and bounded mouse/keyboard actions.
 
+The browser is the control panel for software running on your computer. Keep the local controller running; Windows desktop actions also require the local Windows Python helper. The desktop target is the machine running that helper.
+
 Use your own Agentaus API key. No account, key, private project, session history or machine configuration is included in this repository.
 
 ## Platform support
