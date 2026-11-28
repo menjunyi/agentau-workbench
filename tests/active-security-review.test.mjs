@@ -83,16 +83,25 @@ await test("private key loaded through an inherited FD stays out of process star
     );
     assert.equal(status.envHasKey, false);
     assert.equal(status.fdClosed, true);
-    if (process.platform !== "darwin") throw Error("UNAVAILABLE: macOS sysctl startup-key exclusion requires macOS; no passing substitute was run");
-    const probe = `import ctypes,json\nl=ctypes.CDLL(None,use_errno=True)\nm=(ctypes.c_int*3)(1,49,${target.pid})\nn=ctypes.c_size_t(262144)\nb=ctypes.create_string_buffer(n.value)\nr=l.sysctl(m,3,b,ctypes.byref(n),None,0)\nprint(json.dumps({'ret':r,'marker':b'AUDIT_FD_SECRET_MARKER' in b.raw[:n.value]}))`;
-    const inspected = spawnSync("/usr/bin/python3", ["-c", probe], {
-      encoding: "utf8",
-      env: { PATH: "/usr/bin:/bin" },
-    });
-    assert.equal(inspected.status, 0, inspected.stderr);
-    const parsed = JSON.parse(inspected.stdout);
-    assert.equal(parsed.ret, 0);
-    assert.equal(parsed.marker, false);
+    if (process.platform === "linux") {
+      const command = fs.readFileSync(`/proc/${target.pid}/cmdline`);
+      const environment = fs.readFileSync(`/proc/${target.pid}/environ`);
+      assert(command.includes(Buffer.from("--input-type=module\0")), "inspect the actual child command line");
+      assert(environment.includes(Buffer.from("AGENTAUS_KEY_FD=3\0")), "inspect the child's initial FD-only environment");
+      assert.equal(command.includes(Buffer.from(fakeKey)), false);
+      assert.equal(environment.includes(Buffer.from(fakeKey)), false);
+      assert.equal(environment.includes(Buffer.from("AGENTAUS_API_KEY=")), false);
+    } else if (process.platform === "darwin") {
+      const probe = `import ctypes,json\nl=ctypes.CDLL(None,use_errno=True)\nm=(ctypes.c_int*3)(1,49,${target.pid})\nn=ctypes.c_size_t(262144)\nb=ctypes.create_string_buffer(n.value)\nr=l.sysctl(m,3,b,ctypes.byref(n),None,0)\nprint(json.dumps({'ret':r,'marker':b'AUDIT_FD_SECRET_MARKER' in b.raw[:n.value]}))`;
+      const inspected = spawnSync("/usr/bin/python3", ["-c", probe], {
+        encoding: "utf8",
+        env: { PATH: "/usr/bin:/bin" },
+      });
+      assert.equal(inspected.status, 0, inspected.stderr);
+      const parsed = JSON.parse(inspected.stdout);
+      assert.equal(parsed.ret, 0);
+      assert.equal(parsed.marker, false);
+    } else throw Error("Startup process inspection requires the supported macOS or Linux controller host");
   } finally {
     target.kill();
     if (target.exitCode === null) await new Promise((resolve) => target.once("exit", resolve));

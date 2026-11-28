@@ -19,7 +19,20 @@ childProcess.execFileSync = (program, args) => {
   return processLookup(program, args);
 };
 syncBuiltinESMExports();
-const { STATE, CORE_NATIVE_APP } = await fixture.import("config.mjs");
+const actualConfig = await fixture.import("config.mjs");
+const { STATE, CORE_NATIVE_APP } = actualConfig;
+// Recover native receipts on every test host using a synthetic capability only
+// in this temporary module copy. The real config keeps its platform guard.
+const permissionFile = path.join(fixture.engine, "permissions.mjs");
+const permissionSource = fs.readFileSync(permissionFile, "utf8");
+assert.equal(permissionSource.split('from "./config.mjs"').length, 2);
+fs.writeFileSync(path.join(fixture.engine, "fixture-native-permission-config.mjs"), `
+export { STATE, CORE_NATIVE_APP, atomic } from './config.mjs';
+export const DESKTOP_MODE = 'macos-native';
+export const DESKTOP_AVAILABLE = true;
+export const DESKTOP_UNAVAILABLE_REASON = 'Synthetic permission-recovery capability';
+`);
+fs.writeFileSync(permissionFile, permissionSource.replace('from "./config.mjs"', 'from "./fixture-native-permission-config.mjs"'));
 const { registerPermissionOutput, permissionWindowState, finishPermissionOutput } = await fixture.import("permissions.mjs");
 const binary = path.join(CORE_NATIVE_APP, "Contents/MacOS/agentau-computer");
 const receipt = { screenRecording: false, accessibility: false, requestedScreen: false, requestedAccessibility: false };
@@ -31,6 +44,14 @@ function reset() {
 }
 
 try {
+  await test("the synthetic permission capability leaves the real native platform guard intact", () => {
+    assert.equal(actualConfig.DESKTOP_MODE, "macos-native");
+    assert.equal(actualConfig.DESKTOP_AVAILABLE, process.platform === "darwin");
+    assert.equal(actualConfig.CORE_INSTALLATION.signatureVerified, true);
+    assert.equal(actualConfig.CORE_INSTALLATION.applicationPath, CORE_NATIVE_APP);
+    assert.equal(calls.length, 0);
+  });
+
   await test("closed permission receipts survive output cleanup without launching a helper", () => {
     reset();
     const file = output();

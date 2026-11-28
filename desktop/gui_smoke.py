@@ -76,6 +76,7 @@ def main():
         if args.evidence:
             args.evidence.mkdir(parents=True, exist_ok=True)
             (args.evidence / 'linux-x11-smoke.png').write_bytes(png)
+            (args.evidence / 'initial-targets.json').write_text(json.dumps(snapshot, indent=2) + '\n')
 
         def perform(action, target, **kwargs):
             current = backend.snapshot()
@@ -92,12 +93,16 @@ def main():
         if not clicked['submitted'] or clicked.get('interrupted'):
             raise RuntimeError('Neutral button click was not submitted completely')
         current = backend.snapshot()
+        if args.evidence:
+            (args.evidence / 'after-click-targets.json').write_text(json.dumps(current, indent=2) + '\n')
         if not any(target['label'] == 'clicked' for target in current['targets']):
             raise RuntimeError('Neutral button click did not update its visible label')
-        entry = next(target for target in current['targets'] if target['role'] == 'AXTextField' and target['label'] == 'Typing check')
+        entry = next((target for target in current['targets'] if target['role'] in ('AXTextField', 'AXTextArea') and target['label'] == 'Typing check'), None)
+        if entry is None:
+            raise RuntimeError('Neutral text target is missing: ' + json.dumps([(target['role'], target['label']) for target in current['targets']]))
         perform('click', entry)
         current = backend.snapshot()
-        focused = next(target for target in current['targets'] if target['role'] == 'AXTextField' and target['focused'])
+        focused = next(target for target in current['targets'] if target['id'] == entry['id'] and target['focused'])
         typed = perform('type', focused, text='AgentAU desktop smoke')
         if not typed['submitted'] or typed.get('interrupted'):
             raise RuntimeError('Neutral text input was not submitted completely')

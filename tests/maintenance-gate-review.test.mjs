@@ -82,7 +82,14 @@ await test("maintenance rejects a chat whose body finishes after the gate locks"
   const f = await fixture();
   try {
     const initial = (await request(f.port, "/api/state")).data;
-    assert.deepEqual(initial.permissionWindow.receipt, f.receipt);
+    assert.equal(initial.capabilities.desktop.available, process.platform === "darwin");
+    assert.equal(initial.permissionWindow.open, false);
+    if (process.platform === "darwin") assert.deepEqual(initial.permissionWindow.receipt, f.receipt);
+    else {
+      assert.equal(initial.permissionWindow.status, "unavailable");
+      assert.equal(initial.permissionWindow.available, false);
+      assert.equal(initial.permissionWindow.receipt, undefined);
+    }
     const session = initial.sessions[0], before = session.events.length;
     const pending = partial(f.port, "/api/chat", { sessionId: session.id, message: "fixture task must never execute" });
     await waitFor(() => fs.existsSync(f.started));

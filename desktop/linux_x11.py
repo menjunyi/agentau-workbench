@@ -108,6 +108,8 @@ class LinuxBackend:
                 protected = element.getRole() == a.ROLE_PASSWORD_TEXT
                 focused = states.contains(a.STATE_FOCUSED)
                 role = roles.get(element.getRole(), 'AXGroup')
+                if element.getRole() == a.ROLE_TEXT and states.contains(a.STATE_SINGLE_LINE):
+                    role = 'AXTextField'
                 element_frame = rect(element.queryComponent().getExtents(a.DESKTOP_COORDS))
                 if states.contains(a.STATE_SHOWING) and inside(element_frame, frame) and inside(element_frame, display['bounds']):
                     locator = {'kind': 'window_children', 'indices': indices}

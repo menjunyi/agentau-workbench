@@ -16,7 +16,7 @@ const posixUser = ['darwin', 'linux'].includes(process.platform) && process.getu
 test('setup parses supported options and rejects incomplete or unknown arguments', () => {
   assert.deepEqual(parseOptions(['--workspace', '/repo', '--id', 'demo', '--port', '8920', '--desktop', '--prepare-only']),
     { workspace: '/repo', id: 'demo', port: '8920', desktop: true, 'prepare-only': true });
-  assert.deepEqual(parseOptions(['--doctor', '--help']), { doctor: true, help: true });
+  assert.deepEqual(parseOptions(['--doctor', '--help', '--resume']), { doctor: true, help: true, resume: true });
   for (const args of [['--workspace'], ['--id', '--desktop'], ['--port'], ['--unknown'], ['repo']]) {
     assert.throws(() => parseOptions(args), /Unknown or incomplete setup option/);
   }
@@ -45,7 +45,7 @@ test('native Windows and unknown architectures fail with an actionable WSL2 mess
 
 function fixture() {
   const temporaryBase = fs.realpathSync(process.platform === 'darwin' ? '/private/tmp' : os.tmpdir());
-  const base = fs.mkdtempSync(path.join(temporaryBase, 'au-setup-'));
+  const base = fs.mkdtempSync(path.join(temporaryBase, 'au-'));
   fs.chmodSync(base, 0o700);
   const root = path.join(base, 'source'), workspace = path.join(base, 'repo');
   fs.mkdirSync(root, { mode: 0o700 }); fs.mkdirSync(workspace, { mode: 0o700 });
@@ -70,7 +70,7 @@ function fixture() {
       env: { ...process.env, AGENTAU_LIMACTL: lima, AGENTAUS_API_KEY: 'SYNTHETIC_SETUP_KEY_NEVER_USED' },
       encoding: 'utf8', timeout: 15000, maxBuffer: 100000 });
   }
-  return { root, base, workspace, called, id, content, args, run,
+  return { root, base, workspace, called, lima, id, content, args, run,
     profileFile: path.join(root, '.local/profiles', id + '.json'),
     close: () => fs.rmSync(base, { recursive: true, force: true }) };
 }
@@ -158,5 +158,89 @@ test('setup rejects root execution and invalid project IDs before provisioning',
     result = f.run(['--port', '80']);
     assert.notEqual(result.status, 0); assert.match(result.stderr, /between 1024 and 65435/);
     assert.equal(fs.existsSync(f.called), false);
+  } finally { f.close(); }
+});
+
+test('doctor reports available desktop adapter modes without enabling desktop or starting a VM', { skip: !posixUser }, () => {
+  const f = fixture();
+  try {
+    const result = f.run(['--doctor']); requireSuccess(result);
+    const start = result.stdout.indexOf('{');
+    const report = JSON.parse(result.stdout.slice(start));
+    assert.equal(report.desktopSupported, true);
+    assert.equal(report.desktopEnabledByDefault, false);
+    assert.deepEqual(report.desktopModes, process.platform === 'darwin' ? ['macos-native'] : ['linux-x11', 'windows-via-wsl2']);
+    assert.equal(fs.existsSync(f.called), false);
+    assert.equal(fs.existsSync(path.join(f.root, '.local')), false);
+  } finally { f.close(); }
+});
+
+function resumeFixture() {
+  const f = fixture(), home = path.join(f.base, 'h'), events = path.join(f.base, 'events');
+  fs.mkdirSync(home, { mode: 0o700 });
+  const prefix = `const os=await import('node:os');os.default.homedir=()=>${JSON.stringify(home)}`;
+  const startup = `import fs from 'node:fs';import path from 'node:path';import os from 'node:os';
+export function resolveStartupProject({environment}) {
+ const profile=JSON.parse(fs.readFileSync(environment.AGENTAU_PROFILE));
+ for(const directory of [profile.paths.stateRoot,path.join(os.homedir(),'.local/share/agentau-workbench/project-bindings'),path.join(os.homedir(),'.local/share/agentau-workbench/project-bindings/instances')]) {
+  const info=fs.lstatSync(directory);if(!info.isDirectory()||info.isSymbolicLink()||info.uid!==process.getuid()||(info.mode&0o077))throw Error('private startup directory missing or unsafe');
+ }
+ fs.appendFileSync(${JSON.stringify(events)},'startup verified\\n');return {};
+}`;
+  fs.writeFileSync(path.join(f.root, 'project-startup.mjs'), startup);
+  function setVM(status, matching = true) {
+    const list = JSON.stringify({ name: 'agentau-' + f.id, status, dir: path.join(home, '.lima', 'agentau-' + f.id) });
+    fs.writeFileSync(f.lima, '#!/bin/sh\nif test "$1" = list; then printf \'%s\\n\' \'' + list + '\'; exit 0; fi\nprintf unexpected >> \'' + events + '\'\nexit 88\n', { mode: 0o700 });
+    fs.writeFileSync(path.join(f.root, 'driver-attestation.mjs'), `import fs from 'node:fs';
+export function getDriverAttestation(profile) {
+ fs.appendFileSync(${JSON.stringify(events)},'attest called\\n');
+ if(${JSON.stringify(matching)}!==true||profile.runner.instance!==${JSON.stringify('agentau-' + f.id)}||profile.paths.workspace!==${JSON.stringify(f.workspace)})throw Error('Fixture VM binding does not match');
+ return {ownerAttested:true};
+}`);
+  }
+  // Drop the prepare-only option while keeping every real setup path and write.
+  const full = (extra = []) => {
+    const main = path.join(f.root, 'scripts/setup.mjs');
+    const args = f.args.filter(value => value !== '--prepare-only');
+    return spawnSync(process.execPath, ['--input-type=module', '-e', `${prefix};const {main}=await import(${JSON.stringify('file://' + main)});await main(${JSON.stringify([...args, ...extra])});`],
+      { cwd: f.root, env: { ...process.env, AGENTAU_LIMACTL: f.lima, AGENTAUS_API_KEY: 'SYNTHETIC_SETUP_KEY_NEVER_USED' }, encoding: 'utf8', timeout: 15000 });
+  };
+  return { ...f, home, events, prefix, full, setVM,
+    state: path.join(home, '.local/share/agentau-workbench/p', f.id),
+    eventText: () => fs.existsSync(events) ? fs.readFileSync(events, 'utf8') : '' };
+}
+
+test('resume requires opt-in and matching running VM, and creates private startup directories before binding', { skip: !posixUser }, () => {
+  const f = resumeFixture();
+  try {
+    f.setVM('Running');
+    let result = f.full(); assert.notEqual(result.status, 0); assert.match(result.stderr, /use --resume/);
+    assert.equal(f.eventText(), '');
+    result = f.full(['--resume']); requireSuccess(result);
+    assert.equal(f.eventText(), 'attest called\nstartup verified\n');
+    assert.equal(fs.statSync(f.state).mode & 0o777, 0o700);
+    assert.equal(fs.readFileSync(path.join(f.workspace, 'README.md'), 'utf8'), f.content);
+    fs.writeFileSync(f.events, '');
+    f.setVM('Running', false);
+    result = f.full(['--resume']); assert.notEqual(result.status, 0); assert.match(result.stderr, /VM binding does not match/);
+    assert.equal(f.eventText(), 'attest called\n');
+    fs.writeFileSync(f.events, '');
+    f.setVM('Stopped');
+    result = f.full(['--resume']); assert.notEqual(result.status, 0); assert.match(result.stderr, /own running VM/);
+    assert.equal(f.eventText(), '');
+  } finally { f.close(); }
+});
+
+test('resume refuses an unsafe or redirected state directory before any VM action', { skip: !posixUser }, () => {
+  const f = resumeFixture();
+  try {
+    f.setVM('Running');
+    fs.mkdirSync(f.state, { recursive: true, mode: 0o700 });fs.chmodSync(f.state, 0o755);
+    let result = f.full(['--resume']);assert.notEqual(result.status, 0);assert.match(result.stderr, /owner-private directory/);
+    assert.equal(f.eventText(), '');
+    fs.rmdirSync(f.state);
+    const target = path.join(f.base, 'foreign-state');fs.mkdirSync(target, { mode: 0o700 });fs.symlinkSync(target, f.state);
+    result = f.full(['--resume']);assert.notEqual(result.status, 0);assert.match(result.stderr, /owner-private directory|SYMLINK|UNSAFE_PROFILE_ANCESTOR/i);
+    assert.equal(f.eventText(), '');assert.deepEqual(fs.readdirSync(target), []);
   } finally { f.close(); }
 });
