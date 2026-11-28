@@ -13,6 +13,7 @@ The requested deliverable is a shareable independent source repository and an ex
 - Every desktop action requires explicit session opt-in, a fresh observation, OS target proof and one-shot native authorization.
 - Installation validates prerequisites, refuses unrelated VM/state takeover, and supports explicit resume only after a matching running-VM attestation.
 - Session reload and code changes must be verified through the normal workbench interface.
+- Windows WSL2 deployment acceptance must execute the full documented route on one Windows machine: regular-user installation, real dedicated VM, browser-submitted provider code edit, native Windows desktop actions through the WSL transport, independent result checks and cleanup. A native Windows fixture alone does not satisfy this gate. See [the WSL2 acceptance record](wsl2-acceptance.md).
 - [Acceptance](acceptance.md) distinguishes source tests, real model/UI tests and actual desktop/device tests by platform.
 
 The implementation design and verification plan are in [portable release design](portable-release-design.md) and [implementation plan](portable-release-plan.md).

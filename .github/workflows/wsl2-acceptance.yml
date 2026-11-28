@@ -2,6 +2,11 @@ name: Windows WSL2 acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      full_path:
+        description: Install the workbench and run real provider/browser/desktop acceptance
+        type: boolean
+        default: false
   push:
     branches: [codex/wsl2-acceptance]
     paths:
@@ -15,7 +20,7 @@ jobs:
   wsl2-environment:
     name: Real Windows WSL2 environment
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - name: Inspect host virtualization and installed WSL
@@ -45,6 +50,64 @@ jobs:
           wsl --distribution Ubuntu-24.04 --user root --exec cat /etc/os-release | Out-File artifacts/wsl2/ubuntu.txt -Encoding utf8
           if ($LASTEXITCODE -ne 0) { throw 'WSL2 distribution verification failed.' }
           '{"wsl2Executed":true,"fullWorkbenchAccepted":false}' | Set-Content artifacts/wsl2/result.json
+      - name: Prepare README prerequisites for a fresh regular WSL user
+        if: inputs.full_path
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          wsl --distribution Ubuntu-24.04 --user root --exec /bin/bash -lc 'set -eu; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qemu-utils curl ca-certificates ovmf; useradd --create-home --shell /bin/bash tester; if getent group kvm >/dev/null; then usermod -aG kvm tester; fi'
+          if ($LASTEXITCODE -ne 0) { throw 'README prerequisite installation failed.' }
+          wsl --distribution Ubuntu-24.04 --user tester --exec id | Tee-Object artifacts/wsl2/linux-user.txt
+          if ($LASTEXITCODE -ne 0) { throw 'The regular WSL user could not execute.' }
+      - name: Follow README setup and bind the actual dedicated VM
+        if: inputs.full_path
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $installer = (wsl --distribution Ubuntu-24.04 --user tester --exec wslpath -u "$env:GITHUB_WORKSPACE\scripts\acceptance\wsl2-install.sh") -replace "`0", ''
+          if ($LASTEXITCODE -ne 0) { throw 'The checked-out installer path is unavailable in WSL.' }
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash $installer.Trim() --ref $env:GITHUB_SHA 2>&1 | Tee-Object artifacts/wsl2/setup.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Real regular-user WSL2 workbench setup failed.' }
+      - name: Install Windows helper and browser-test dependencies
+        if: inputs.full_path
+        shell: pwsh
+        run: |
+          py -3 -m pip install -r desktop/requirements.txt selenium imageio-ffmpeg
+          if ($LASTEXITCODE -ne 0) { throw 'Windows helper/test dependency installation failed.' }
+          py -3 --version | Out-File artifacts/wsl2/windows-python.txt -Encoding utf8
+      - name: Start the WSL controller using private key entry
+        if: inputs.full_path
+        env:
+          AGENTAUS_API_KEY: ${{ secrets.AGENTAU_WSL_ACCEPTANCE_API_KEY }}
+        shell: pwsh
+        run: |
+          py -3 scripts/acceptance/windows-controller.py start | Tee-Object artifacts/wsl2/controller-start.json
+          if ($LASTEXITCODE -ne 0) { throw 'The WSL controller did not start.' }
+      - name: Complete normal browser code and Windows desktop tasks
+        if: inputs.full_path
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          py -3 scripts/acceptance/windows-wsl2-ui.py --url http://127.0.0.1:18820 --evidence artifacts/wsl2/ui --distribution Ubuntu-24.04 --linux-user tester
+          if ($LASTEXITCODE -ne 0) { throw 'Full WSL browser/code/desktop acceptance failed.' }
+      - name: Independently verify the changed repository
+        if: inputs.full_path
+        shell: pwsh
+        run: |
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'set -eu; source "$HOME/code/agentau-wsl2.env"; cd "$AGENTAU_ACCEPTANCE_WORKSPACE"; node --test calculator.test.mjs; git diff --check; git diff --stat' | Tee-Object artifacts/wsl2/independent-code-check.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Independent changed-code verification failed.' }
+          '{"wsl2Executed":true,"fullWorkbenchAccepted":true}' | Set-Content artifacts/wsl2/result.json
+      - name: Collect only non-secret installation evidence and stop the test controller
+        if: always() && inputs.full_path
+        shell: pwsh
+        run: |
+          $linux = '\\wsl.localhost\Ubuntu-24.04\home\tester\code'
+          if (Test-Path "$linux\agentau-wsl2-install-result.json") { Copy-Item "$linux\agentau-wsl2-install-result.json" artifacts/wsl2/installation.json }
+          if (Test-Path "$linux\agentau-acceptance-evidence") { Copy-Item "$linux\agentau-acceptance-evidence" artifacts/wsl2/installation-evidence -Recurse }
+          py -3 scripts/acceptance/windows-controller.py stop
+          wsl --distribution Ubuntu-24.04 --user tester --exec /bin/bash -lc 'if test -f "$HOME/code/agentau-wsl2.env"; then source "$HOME/code/agentau-wsl2.env"; limactl stop agentau-w2; fi'
+          wsl --terminate Ubuntu-24.04
+          exit 0
       - name: Retain environment evidence
         if: always()
         uses: actions/upload-artifact@v4

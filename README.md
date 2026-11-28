@@ -38,10 +38,12 @@ On Ubuntu/Debian, install the host tools, then install Node.js 22+ using your pr
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qemu-utils curl ca-certificates
+sudo apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qemu-utils ovmf curl ca-certificates
 ```
 
-For an ARM64 Linux host use `qemu-system-arm` instead of `qemu-system-x86`. Install Lima using its [official Linux instructions](https://lima-vm.io/docs/installation/), or use this pinned release:
+For an ARM64 Linux host use `qemu-system-arm` and `qemu-efi-aarch64` instead of `qemu-system-x86` and `ovmf`. If `/dev/kvm` exists, your regular user must have read/write access to it. When doctor reports missing access, run `sudo usermod -aG kvm "$USER"`, sign out and back in (on WSL, close and reopen the Ubuntu terminal), and confirm `id` lists `kvm`. Run the workbench as your regular user.
+
+Install Lima using its [official Linux instructions](https://lima-vm.io/docs/installation/), or use this pinned release:
 
 ```sh
 LIMA_VERSION=2.2.1

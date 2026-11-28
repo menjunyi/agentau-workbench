@@ -5,7 +5,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { resolveLima } from '../host-platform.mjs';
+import { resolveLima, inspectLinuxKvm } from '../host-platform.mjs';
 import { loadProjectProfile, renderProjectProfile } from '../project-profile.mjs';
 import { renderProvisionScript } from '../project-provision.mjs';
 import { renderConfig } from './vm-maintenance.mjs';
@@ -63,12 +63,13 @@ export async function main(args=process.argv.slice(2)) {
   if (!['darwin','linux'].includes(process.platform)) throw Error('Use Ubuntu WSL2 on Windows. Run these commands in its Linux terminal.');
   if (Number(process.versions.node.split('.')[0])<22) throw Error('Install Node.js 22 or later.');
   if (process.getuid()===0) throw Error('Run setup as your regular user, not root.');
+  const virtualization=process.platform==='linux'&&(options.doctor||!options['prepare-only'])?inspectLinuxKvm():null;
+  if (virtualization?.warning) console.warn(virtualization.warning);
   const lima=resolveLima({required:!options['prepare-only']});
   const tools=['/usr/bin/ssh','/usr/bin/rsync','/usr/bin/python3'];
   if (options.doctor) {
     const missing=tools.filter(tool=>!fs.existsSync(tool));
-    if (process.platform==='linux' && !fs.existsSync('/dev/kvm')) console.log('KVM is unavailable. QEMU may use slower software virtualization.');
-    console.log(json({platform:process.platform,architecture:process.arch,node:process.version,lima,missingTools:missing,desktopSupported:true,desktopModes:process.platform==='darwin'?['macos-native']:['linux-x11','windows-via-wsl2'],desktopEnabledByDefault:false}));
+    console.log(json({platform:process.platform,architecture:process.arch,node:process.version,lima,missingTools:missing,virtualization,desktopSupported:true,desktopModes:process.platform==='darwin'?['macos-native']:['linux-x11','windows-via-wsl2'],desktopEnabledByDefault:false}));
     if (missing.length) throw Error('Install the missing prerequisites listed above.');
     return;
   }
