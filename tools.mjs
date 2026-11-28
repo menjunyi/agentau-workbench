@@ -623,7 +623,7 @@ const desktop = DESKTOP_AVAILABLE ? createDesktopController({
   authorize: authorizeAction.authorize,
   analyse: (request, { signal }) => completion(request.messages, {
     tools: request.tools, toolChoice: request.tool_choice, maxTokens: request.max_completion_tokens,
-    effort: request.reasoning_effort, signal,
+    effort: request.reasoning_effort, responseFormat: request.response_format, signal,
   }),
 }) : null;
 const desktopTextGuard = DESKTOP_AVAILABLE ? createDesktopTextContractGuard({

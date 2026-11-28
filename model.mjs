@@ -23,6 +23,7 @@ export async function completion(
     maxTokens = 16384,
     effort = "none",
     toolChoice = "auto",
+    responseFormat,
   } = {},
 ) {
   if (!API_KEY) throw Error("No Agentaus API key is configured");
@@ -36,6 +37,7 @@ export async function completion(
     tools,
     tool_choice: tools.length ? toolChoice : "none",
   };
+  if (responseFormat !== undefined) payload.response_format = responseFormat;
   if (tools.length) {
     payload.parallel_tool_calls = false;
   }

@@ -1,6 +1,6 @@
 import {
   MAX_IMAGE_BYTES, validateNativeCapture, buildImageAnalysisRequest,
-  validateImageAnalysis, createObservationLease,
+  validateImageAnalysis, imageAnalysisRejectionCode, createObservationLease,
 } from './observation-contract.mjs';
 import { createDesktopVerification } from './desktop-verification.mjs';
 
@@ -126,7 +126,9 @@ export function createDesktopController({ capture, action, analyse, authorize, n
           check(session, signal);
           stage = 'image_analysis_invalid';
           const analysis = validateImageAnalysis(nativeCapture, response);
+          stage = 'observation_acceptance_invalid';
           const accepted = lease.accept(ticket, nativeCapture, analysis);
+          stage = 'desktop_verification_record_unavailable';
           verification.acceptObservation(session, verificationTicket, { signal });
           return {
             observationID: accepted.observationID, capture: accepted.capture,
@@ -141,7 +143,8 @@ export function createDesktopController({ capture, action, analyse, authorize, n
           const failure = stage === 'native_transport_unavailable' ? knownCaptureFailure(error) : null;
           const diagnostic = / Diagnostic ([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}) saved privately\.$/i.exec(error?.message || '');
           return { error: failure?.errorMessage ?? 'Desktop observation did not produce validated AgentAU image analysis. No action authority was created.',
-            errorStage: stage, ...(failure ?? {}), ...(diagnostic ? { diagnosticID: diagnostic[1] } : {}), inputSubmitted: false };
+            errorStage: stage, ...(stage === 'image_analysis_invalid' ? { analysisRejectionCode: imageAnalysisRejectionCode(error) } : {}),
+            ...(failure ?? {}), ...(diagnostic ? { diagnosticID: diagnostic[1] } : {}), inputSubmitted: false };
         }
       });
     },
