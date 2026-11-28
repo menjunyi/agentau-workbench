@@ -98,7 +98,7 @@ function system(s) {
     .map((x) => x.name)
     .join(
       ", ",
-    )}. Loaded skills: ${s.loadedSkills.join(", ") || "none"}. Computer control ${s.computerEnabled ? "enabled" : "disabled"}; each observation requires exactly one AgentAU native image-analysis response. Raw OS AX metadata supplies bounded target IDs/frames, with no local OCR or inference. Only AgentAU-selected current IDs can authorize native target revalidation and ordinary mouse/keyboard events. Vision-only boxes are informational and cannot authorize input. Keyboard input requires the same observed focused target. Actions consume the observation; observe again to verify the actual outcome. Capture/interpretation/positioning/input acceptance remain distinct. Never include secrets in files, chat or output.`;
+    )}. Loaded skills: ${s.loadedSkills.join(", ") || "none"}. Use the language requested by the human; otherwise respond in the language of the current human instruction. When the human supplies text to type unchanged, use computer_action action=type with a text_ref ID from the accepted observation's textInputReview.literalTextRefs, instead of regenerating the source characters. The controller copies the verified source before native authorization. Supply exactly one of text_ref or text. Do not translate, paraphrase, normalize spaces/Unicode, repair spelling or replace human text with your own description. Use type, not spelling or paste shortcuts. A scoped pre-capture semantic review checks simple direct human-literal typing; composition, copying screen/file text and mixed tasks remain outside that guard and use text mode. Computer control ${s.computerEnabled ? "enabled" : "disabled"}; each observation requires exactly one AgentAU native image-analysis response. Raw OS AX metadata supplies bounded target IDs/frames, with no local OCR or inference. Only AgentAU-selected current IDs can authorize native target revalidation and ordinary mouse/keyboard events. Vision-only boxes are informational and cannot authorize input. Keyboard input requires the same observed focused target. Actions consume the observation; observe again to verify the actual outcome. Capture/interpretation/positioning/input acceptance remain distinct. Never include secrets in files, chat or output.`;
 }
 function modelMessages(s, primaryRound, maxPrimaryRounds, contextMessages = s.messages) {
   const budget = { primaryRound, maxPrimaryRounds, remainingPrimaryRoundsIncludingThis: maxPrimaryRounds - primaryRound + 1, unit: "primary_model_rounds_not_individual_tool_calls" };
@@ -315,7 +315,9 @@ export function start(s, message) {
   s.projectRules = projectRules();
   s.messages = reconcilePending(s.messages, s.journal);
   s.messages.push({ role: "user", content: message });
-  event(s, "user", { content: message });
+  event(s, "user", { content: message,
+    sourceSHA256: crypto.createHash('sha256').update(message, 'utf8').digest('hex'),
+    contentRedacted: redact(message) !== message });
   s.status = "running";
   s.error = null;
   save(s);

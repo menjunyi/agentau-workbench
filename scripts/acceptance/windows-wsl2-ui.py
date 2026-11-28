@@ -392,7 +392,7 @@ def main():
         if native != {'text': desktop_text, 'title': 'AgentAU fixture clicked ' + nonce}:
             raise RuntimeError('The actual Win32 text/button readback does not match the model task')
         recorder.screenshot('07-model-desktop-result')
-        observations, actions = [], []
+        observations, actions, text_reviews = [], [], []
         for header, value in browser.visible_results():
             if not isinstance(value, dict):
                 continue
@@ -401,6 +401,13 @@ def main():
                                      'summary': value['analysis'].get('summary'), 'actionableTargetCount': value.get('actionableTargetCount')})
             if header == 'Tool result · computer_action' and value.get('submitted') is True:
                 actions.append(value.get('action'))
+                if value.get('action') == 'type':
+                    review = value.get('textInputReview', {})
+                    if review.get('scope') != 'direct_literal' or review.get('checkedAction') != 'type':
+                        raise RuntimeError('The submitted text did not pass the direct-literal admission check')
+                    if not re.fullmatch('[a-f0-9]{64}', review.get('contextSHA256', '')):
+                        raise RuntimeError('The literal admission receipt has no bound human-context hash')
+                    text_reviews.append(review)
         if len(observations) < 3 or 'type' not in actions or 'click' not in actions:
             raise RuntimeError('The visible UI did not contain the required image-analysis/type/click/reobservation receipts')
         browser.save_conversation('desktop')
@@ -413,7 +420,8 @@ def main():
         browser.screenshot('09-desktop-reloaded')
         result['desktop'] = {'explicitSessionOptIn': True, 'modelNativeType': True, 'modelNativeClick': True,
                              'actualText': native['text'], 'buttonEventVerified': True, 'reloadPreservedSession': True,
-                             'validatedImageAnalyses': observations, 'submittedActions': actions}
+                             'validatedImageAnalyses': observations, 'submittedActions': actions,
+                             'directLiteralReviewVerified': bool(text_reviews), 'textInputReviews': text_reviews}
         result['status'] = 'passed'
         phase = 'complete'
     except Exception as error:
