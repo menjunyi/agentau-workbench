@@ -101,7 +101,7 @@ wsl --set-default-version 2
 wsl --list --verbose
 ```
 
-The installed distribution must show `VERSION 2`. If an existing distribution shows version 1, convert it with `wsl --set-version Ubuntu-24.04 2`, using its actual name from the list. Open its Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs Windows Python with the `py` launcher and the additional [Windows helper setup](desktop/README.md#windows).
+The installed distribution must show `VERSION 2`. If an existing distribution shows version 1, convert it with `wsl --set-version Ubuntu-24.04 2`, using its actual name from the list. Open its Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs Windows Python with the `py` launcher and the additional [Windows helper setup](desktop/README.md#windows). The [Windows deployment acceptance](docs/wsl2-acceptance.md) records the completed Windows Server 2025 WSL2 route and its device limits.
 
 ## 2. Clone and check the installation
 

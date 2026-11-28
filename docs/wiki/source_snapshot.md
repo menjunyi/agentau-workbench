@@ -1,16 +1,18 @@
 # Source snapshot and documentation scope
 
-Selected completed guides were generated with CodeWiki on 2026-11-28 and reconciled against source commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. The extended whole-repository expansion was stopped; this export contains the completed installation, profile, session, transport, recovery and desktop guides listed in the index. It does not claim exhaustive source documentation.
+Selected completed guides were generated with CodeWiki on 2026-11-28 against source commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. Installation, platform guidance and acceptance evidence were reconciled against tested Windows release source `19d5f63ba16e1d13212bbc65aec725d3f079359c`. The extended whole-repository expansion was stopped; this export contains the completed installation, profile, session, transport, recovery and desktop guides listed in the index. It does not claim exhaustive source documentation.
 
-The fingerprints below identify the source used for final reconciliation. Documentation changes following this source commit do not change these application files. Compare current source before relying on a guide, and refresh changed behavior. No personal source, key, runtime state or generation logs are included.
+The fingerprints below identify application and acceptance-harness files at the tested Windows source commit. The current documentation-only reconciliation leaves those files unchanged. Runtime/session, model, compaction and recovery implementation files retain their earlier fingerprints and review scope; the new Windows route does not add controller-restart, compaction or recovery acceptance. Compare current source before relying on a guide. No personal source, key, runtime state or generation logs are included. The original import hashes in `docs/source-provenance.json` remain historical provenance.
 
 ## Executed evidence
 
 The [acceptance record](../acceptance.md) records two real clean VM provisions on Apple Silicon, normal browser/provider code creation and modification, reload persistence and the successful five-job CI run. It distinguishes the initial installation correction from the subsequent clean first-run success.
 
+[Windows WSL2 run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472) additionally passed a complete Windows Server 2025 x64 installation, real-provider code edit, eight VM tests, 26 independent behavior cases, model-driven native desktop actions, reload persistence and cleanup. The [WSL2 record](../wsl2-acceptance.md) links the artifact and recording, source hashes, rejected observation attempts and remaining device limits.
+
 ## Desktop module review
 
-Linux X11 and native Windows fixture checks passed in [CI run 46135393056](https://github.com/menjunyi/agentau-workbench/actions/runs/46135393056). Common schema/permit checks, screenshot capture, native accessibility metadata, input and resulting state are distinct evidence. These fixtures do not establish model screenshot interpretation, arbitrary application compatibility, full Windows WSL2 installation, or model-driven desktop acceptance. See [desktop prerequisites](../../desktop/README.md) and the [acceptance limits](../acceptance.md#platform-limits).
+Linux X11 and native Windows fixture checks passed in [CI run 46135393056](https://github.com/menjunyi/agentau-workbench/actions/runs/46135393056). Common schema/permit checks, screenshot capture, native accessibility metadata, input and resulting state are distinct evidence. The later full Windows WSL2 route exercised model image analysis and native actions on one owned neutral fixture; it accepted three analyses and rejected four invalid analysis attempts. These results do not establish arbitrary application compatibility, physical Windows 11 deployment, multiple-monitor input or model-driven Linux/macOS desktop acceptance. See [desktop prerequisites](../../desktop/README.md) and the [acceptance limits](../acceptance.md#platform-limits).
 
 The desktop entry points and Stop/revocation behavior were reviewed against source. Linux uses an owner-local Python venv with system AT-SPI packages. Windows uses its native Python backend called from WSL2. macOS retains the signed helper path.
 
@@ -20,7 +22,7 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 
 | Source | SHA-256 |
 | --- | --- |
-| [scripts/setup.mjs](../../scripts/setup.mjs) | `5b758df195c6328e1f92ef7bde94e721173d81c63080bb9a92f53919c6aebddb` |
+| [scripts/setup.mjs](../../scripts/setup.mjs) | `c7f71a195d5f09a68e657ff289bae5c6df4e2feca2b5cfd193f5904888d767e7` |
 | [bootstrap.py](../../bootstrap.py) | `ed5fe256d4025e578b73969fd00c766d54539d3f6e2713377c577c8d672b9e57` |
 | [scripts/start.py](../../scripts/start.py) | `981f8f4cc4c11b49571e1bd340060b4d1fc426d35bcb7ab739e0cd8815528e2b` |
 | [project-profile.mjs](../../project-profile.mjs) | `34eedb7e3e7a93030fb3738130e00d48c89c1a0e844f70cf0b3fbdccf63e5c34` |
@@ -28,7 +30,7 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 | [project-startup.mjs](../../project-startup.mjs) | `8140d1e72d5fbd0bd995ee702877366902339ac86d813d558d2c67d5ef67eeca` |
 | [config.mjs](../../config.mjs) | `6f7e152de49cee801f6da8c312c3e1233dd51e2ccb254c5b6f1e256d4b248167` |
 | [core-installation.mjs](../../core-installation.mjs) | `a0a3948786a70b3578bc750f902125214d5d64b76ed29f095fa1a00789ba68cb` |
-| [host-platform.mjs](../../host-platform.mjs) | `8ffface84167ddd214ca037c9a37a7e4f75b57a1e0452b05c8da2024b12abc56` |
+| [host-platform.mjs](../../host-platform.mjs) | `8b17fff75dae2f5aab5bc86ea635d02ef281661efab5dc84ed6a8c4a065e3a8c` |
 | [lima-runner.mjs](../../lima-runner.mjs) | `c6ef8be8ab0969ef70ef6adae57070b2c4d7434fc941a1df86bb1a9632ba2de0` |
 | [runtime.mjs](../../runtime.mjs) | `55d14ae5f3e1a256d8356d32e0f66201ab2f91f5a1c4bfe5397d16c36146d72d` |
 | [server.mjs](../../server.mjs) | `08f4e436efa32b2b7180a290cbb835fe906d8e4ebf1b530efa322edae52c00ac` |
@@ -53,5 +55,19 @@ Mermaid diagrams were reviewed textually; no dedicated Mermaid renderer was run.
 | [package.json](../../package.json) | `e632f00caa909d42abf576dd3629e4bac87ca6b135ac0d8ee917d9ab000be89b` |
 | [public/app.js](../../public/app.js) | `2298e18c0df34ac0373ca24c20e2e1331e9965fe969029d6befc7e3271dee89c` |
 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | `bd1e32fd0d450616df6e6f07dfdc338b9e0e811fd8d91a7ee7b2494ac7819e89` |
+
+## Windows acceptance harness fingerprints
+
+These files reproduce the complete route at the same tested source commit. The recording and result receipts are linked from the [WSL2 record](../wsl2-acceptance.md).
+
+| Source | SHA-256 |
+| --- | --- |
+| [.gitattributes](../../.gitattributes) | `d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c` |
+| [.github/workflows/wsl2-acceptance.yml](../../.github/workflows/wsl2-acceptance.yml) | `a1eae5c689c2934a664247bccea4b27c6083ba073bf2483ce860b7de38bb091b` |
+| [scripts/acceptance/wsl2-install.sh](../../scripts/acceptance/wsl2-install.sh) | `f62895f0a93df01108e7dbc5428b43b56b0d33d7ac7dc308519ef89a62ac2f31` |
+| [scripts/acceptance/windows-controller.py](../../scripts/acceptance/windows-controller.py) | `082fb3be5052fa03ce6c7f8c887e3210406179b8e0b839dad706c41771abaf33` |
+| [scripts/acceptance/controller-process.py](../../scripts/acceptance/controller-process.py) | `f00a4f2685ccfff10a3a0ca7f7fc2b24d9819aa35b51aa128cfa3017f25b1cbb` |
+| [scripts/acceptance/windows-wsl2-ui.py](../../scripts/acceptance/windows-wsl2-ui.py) | `30b2cfdd4b623a74a0e517b7d5f3d138c9ed14ddd0e1246ce29713f06b56c8eb` |
+| [scripts/acceptance/verify-calculator.mjs](../../scripts/acceptance/verify-calculator.mjs) | `53e5de99a18b328fb89bf0b189575a7ff332c7053b8966462af1e7dc2f9dede2` |
 
 Return to the [guide index](index.md).

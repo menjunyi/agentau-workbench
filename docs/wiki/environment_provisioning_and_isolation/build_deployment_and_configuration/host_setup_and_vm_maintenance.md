@@ -10,10 +10,10 @@ This guide follows the [portable release design](../../../portable-release-desig
 | --- | --- | --- | --- |
 | macOS, ARM64 or x86-64 | Dedicated Linux VM using Lima VZ | `macos-native`: builds or verifies `AgentAU Computer.app` | Native control is experimental; signature verification and permission checks do not prove capture or input acceptance |
 | Linux, ARM64 or x86-64 | Dedicated Linux VM using Lima QEMU | `portable-desktop`: Python adapter for a logged-in X11 desktop | Wayland global input is rejected; current capture path requires one active monitor |
-| Windows through Ubuntu WSL2 | Run the Linux controller and Lima QEMU inside Ubuntu WSL2 | `portable-desktop`: Windows Python via Windows PowerShell | Native Windows fixture passed; complete WSL2-to-Windows route requires destination-machine acceptance |
+| Windows through Ubuntu WSL2 | Run the Linux controller and Lima QEMU inside Ubuntu WSL2 | `portable-desktop`: Windows Python via Windows PowerShell | Complete installation, provider coding and desktop route passed on Windows Server 2025 x64; see [the tested scope](../../../wsl2-acceptance.md) |
 | Native Windows PowerShell | Unsupported for the controller/setup | Controller setup is rejected | Setup directs users to Ubuntu WSL2 |
 
-`coding-only` makes desktop unavailable, with each new session's desktop opt-in false. `macos-native` verifies a core helper bundle and signature. `portable-desktop` checks OS adapter dependencies without a macOS signature. These installation modes are separate from the per-session **Desktop control** checkbox.
+`coding-only` makes desktop unavailable, with each new session's desktop opt-in false. `macos-native` verifies a core helper bundle and signature. `portable-desktop` stores the Python adapter choice; the routed desktop doctor checks OS dependencies and current graphical-session readiness. These installation modes are separate from the per-session **Desktop control** checkbox.
 
 ## 1. Prepare the host
 
@@ -21,7 +21,7 @@ Use your regular user account. Setup refuses root. Install Node.js 22 or later, 
 
 The shipped VM template requires Lima 2.2.0 or later. It requests two CPUs, 2 GiB RAM, and a 20 GiB disk, and pins an Ubuntu 26.04 image and digest. Setup renders the architecture-specific image for ARM64 or x86-64. macOS uses VZ and vsock; Linux/WSL2 uses QEMU without vsock. Do not pass the raw template directly to `limactl`.
 
-On Windows, first install Ubuntu as a WSL2 distribution, then run all Workbench setup and launch commands in its Linux terminal. The QEMU process runs within that environment. `/dev/kvm` availability depends on the machine; doctor warns when it is absent and QEMU may use slower software virtualization. A Linux target renderer or a helper unit check does not prove that a particular WSL2 host can boot the VM.
+On Windows, first install Ubuntu as a WSL2 distribution and verify `VERSION 2` with `wsl --list --verbose`, then run all Workbench setup and launch commands in its Linux terminal. The QEMU process runs within that environment. `/dev/kvm` availability depends on the machine. Doctor and full setup require read/write access when the device exists; add the regular user to the `kvm` group and start a new login session when needed. If the device is absent, doctor reports slower TCG software virtualization. The [tested Windows host](../../../wsl2-acceptance.md) used functioning nested KVM; that result does not test TCG or every WSL2 host.
 
 For macOS desktop mode, the build script also requires `/usr/bin/swiftc` and `/usr/bin/codesign`. It compiles the helper and uses an ad-hoc signature, then verifies that signature. This is not evidence of notarization or desktop permission acceptance.
 
@@ -40,7 +40,7 @@ export AGENTAU_LIMACTL=/absolute/path/to/limactl
 npm run doctor
 ```
 
-Doctor resolves Lima and reports platform, architecture, Node version and missing prerequisite paths. On supported controller hosts it reports `desktopSupported: true`, `desktopEnabledByDefault: false`, and `desktopModes`: `macos-native` on macOS, or `linux-x11` and `windows-via-wsl2` on Linux/WSL2. These fields describe supported installation paths; use the routed desktop doctor below to check current adapter dependencies. Setup doctor does not create a VM or test the provider, VM isolation, capture or input.
+Doctor resolves Lima and reports platform, architecture, Node version and missing prerequisite paths. Linux/WSL2 also reports a `virtualization` object with the selected accelerator and KVM presence/access. Access checks alone do not establish a working VM. On supported controller hosts it reports `desktopSupported: true`, `desktopEnabledByDefault: false`, and `desktopModes`: `macos-native` on macOS, or `linux-x11` and `windows-via-wsl2` on Linux/WSL2. These fields describe supported installation paths; use the routed desktop doctor below to check current adapter dependencies. Setup doctor does not create a VM or test the provider, VM isolation, capture or input.
 
 ## 2. Prepare a project
 
@@ -186,6 +186,6 @@ Setup prepares installations; it does not migrate existing bindings. `scripts/vm
 
 ## What verification establishes
 
-The configured CI workflow runs source checks on Linux and macOS, portable contracts, and native desktop fixtures. The native Windows fixture passed in [CI run 46135251169](https://github.com/menjunyi/agentau-workbench/actions/runs/46135251169): it verified UI Automation targets, a real primary-display PNG, typed-text readback and a button event in its own neutral window. This does not verify the complete WSL2 installation or model-driven desktop flow. Consult the [acceptance record](../../../acceptance.md) for current platform results. The separate portable helper `selftest` submits no desktop input.
+The regular CI workflow runs source checks on Linux and macOS, portable contracts, and native desktop fixtures without a provider key. The native Windows fixture passed in [CI run 46135251169](https://github.com/menjunyi/agentau-workbench/actions/runs/46135251169): it verified UI Automation targets, a real primary-display PNG, typed-text readback and a button event in its own neutral window. The separately triggered [full Windows WSL2 acceptance](../../../wsl2-acceptance.md) passed installation, real-provider coding, native desktop actions and cleanup on Windows Server 2025 x64. Consult the [acceptance record](../../../acceptance.md) for platform and provider limits. The portable helper `selftest` submits no desktop input.
 
 Before reporting a platform installation accepted, record its host/architecture, source hashes, fresh synthetic project, actual VM launch, normal UI task, saved edit/check results, restart recovery, and any separately exercised desktop capture/input/outcome.

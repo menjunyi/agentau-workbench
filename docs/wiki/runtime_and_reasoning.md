@@ -33,7 +33,7 @@ Choose the capability mode before setup:
 
 - **Coding-only:** the default, with isolated Lima execution and desktop operations unavailable.
 - **macOS-native:** setup `--desktop` on macOS selects the experimental native helper. Desktop use also requires OS permissions and session opt-in.
-- **Portable desktop:** setup `--desktop` on Linux or Ubuntu WSL2 selects Python adapters. Linux requires X11. Windows uses the included UI Automation backend through Windows Python; the complete WSL2 transport still needs destination-machine acceptance.
+- **Portable desktop:** setup `--desktop` on Linux or Ubuntu WSL2 selects Python adapters. Linux requires X11. Windows uses the included UI Automation backend through Windows Python; the [full WSL2 route](../wsl2-acceptance.md) passed on Windows Server 2025 x64 within its recorded scope.
 
 Windows setup and controller commands run inside **Ubuntu WSL2**. Lima uses VZ on macOS and QEMU on Linux/WSL2. All modes retain isolated execution without an unrestricted host-shell fallback.
 
@@ -53,5 +53,5 @@ Stop preserves recorded work; it does not roll back changes or stop every backgr
 - [Model transport and diagnostics](runtime_and_reasoning/model_transport_and_diagnostics.md): API key configuration, model settings, response validation, and private failure investigation.
 - [Context continuation and recovery](runtime_and_reasoning/context_continuation_and_recovery.md): continuation steps, interrupted tool calls, compaction, and recovery troubleshooting.
 
-The supplied guides describe source behavior reviewed on 2026-11-28 and the [portable release design](../portable-release-design.md). Installation, provider access, Lima isolation, recovery, and desktop acceptance were not executed for these documentation changes. Linux configuration checks do not establish Windows or WSL2 acceptance; session status and journal completion markers do not establish successful tests.
+The supplied guides describe source behavior reviewed on 2026-11-28 and the [portable release design](../portable-release-design.md). The [full Windows route](../wsl2-acceptance.md) separately exercised installation, real-provider code changes, desktop actions and browser reload persistence. It adds no controller-restart, compaction or recovery acceptance; those descriptions and earlier results retain their original scope. Session status and journal completion markers alone do not establish successful tests.
 Current installation and executed test evidence: [acceptance record](../acceptance.md).
