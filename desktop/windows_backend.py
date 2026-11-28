@@ -39,6 +39,10 @@ def _inside(child, parent):
             and child['y'] + child['height'] <= parent['y'] + parent['height'])
 
 
+def keyboard_flags(code, flags=0):
+    return flags | (0x0001 if code in (0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C) else 0)
+
+
 class WindowsBackend:
     def __init__(self):
         if platform.system() != 'Windows':
@@ -237,7 +241,7 @@ class WindowsBackend:
 
     def _keyboard(self, code, flags=0, scan=0):
         value = self.Input(type=1)
-        value.ki = self.Keyboard(code, scan, flags, 0, 0)
+        value.ki = self.Keyboard(code, scan, keyboard_flags(code, flags), 0, 0)
         return value
 
     def perform(self, action, target, end_target=None, text=None, key=None, amount=None, check=lambda: None):

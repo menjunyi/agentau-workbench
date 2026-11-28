@@ -32,7 +32,8 @@ export function helperInvocation({ platform = process.platform, environment = pr
     const script = `$ErrorActionPreference='Stop'; $inputJSON=[Console]::In.ReadToEnd(); $inputJSON | & py -3 ${quoted}; exit $LASTEXITCODE`;
     return { platform: selected, executable: powershell, args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
   }
-  return { platform: selected, executable: selected === 'windows' ? 'py' : '/usr/bin/python3', args: [...(selected === 'windows' ? ['-3'] : []), helper] };
+  const linuxPython = path.join(root, 'desktop/.venv/bin/python3');
+  return { platform: selected, executable: selected === 'windows' ? 'py' : fs.existsSync(linuxPython) ? linuxPython : '/usr/bin/python3', args: [...(selected === 'windows' ? ['-3'] : []), helper] };
 }
 
 export function inspectPortableDesktopCapability(options = {}) {

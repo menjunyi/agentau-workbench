@@ -9,9 +9,13 @@ Use a logged-in **X11/Xorg session with one active monitor**. Wayland and headle
 On Ubuntu/Debian, install the native dependencies:
 
 ```sh
-sudo apt-get install python3-pyatspi python3-mss python3-pil xdotool
+sudo apt-get install python3-pyatspi python3-venv xdotool
+python3 -m venv --system-site-packages desktop/.venv
+desktop/.venv/bin/python -m pip install -r desktop/requirements.txt
 node --input-type=module -e "import {inspectPortableDesktopCapability as doctor} from './portable-desktop.mjs'; console.log(JSON.stringify(doctor(),null,2))"
 ```
+
+The workbench selects `desktop/.venv/bin/python3` when it exists, and otherwise uses `/usr/bin/python3`. The virtual environment reads the system AT-SPI package through `--system-site-packages`; Pillow and mss come from its dependency manifest.
 
 AT-SPI accessibility must be available in the same desktop session. On GNOME, enable accessibility if the doctor reports that the accessibility bus is unavailable. Run the workbench from a terminal in that session. SSH shells and system services generally do not inherit its display and accessibility environment.
 
@@ -47,7 +51,7 @@ The standalone X11 smoke test submits input only to a neutral window that it cre
 
 ```sh
 sudo apt-get install python3-gi gir1.2-gtk-3.0 openbox xvfb dbus-x11 at-spi2-core
-dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/agentau-openbox.log 2>&1 & python3 desktop/gui_smoke.py --run'
+dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/agentau-openbox.log 2>&1 & desktop/.venv/bin/python desktop/gui_smoke.py --run'
 ```
 
 OS-level smoke checks establish capture/accessibility/input behavior only. They do not establish end-to-end model understanding of screenshots or every application's compatibility. Keep those acceptance results separate.

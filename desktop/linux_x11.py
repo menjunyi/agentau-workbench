@@ -31,7 +31,7 @@ class LinuxBackend:
             except ImportError:
                 dependencies[name] = False
         if not all(dependencies.values()):
-            return {'available': False, 'reason': 'Install python3-pyatspi python3-mss python3-pil xdotool and run inside your logged-in X11 desktop session.', 'dependencies': dependencies}
+            return {'available': False, 'reason': 'Install python3-pyatspi xdotool and the desktop virtual environment dependencies from desktop/requirements.txt; run inside your logged-in X11 desktop session.', 'dependencies': dependencies}
         try:
             import pyatspi
             import mss
@@ -163,7 +163,17 @@ class LinuxBackend:
                         run(['mouseup', 1])
             elif action == 'type':
                 for offset in range(0, len(text), 32):
-                    event(['type', '--clearmodifiers', '--delay', 1, '--', text[offset:offset + 32]])
+                    chunk = text[offset:offset + 32]
+                    try:
+                        event(['type', '--delay', 1, '--', chunk])
+                    except Exception:
+                        # Release only keys represented by this bounded text step.
+                        keys = [{'\n': 'Return', '\r': 'Return', '\t': 'Tab', ' ': 'space'}.get(character, 'U' + format(ord(character), '04X')) for character in chunk]
+                        try:
+                            run(['keyup', *dict.fromkeys(keys)])
+                        except Exception:
+                            pass
+                        raise
             elif action == 'key':
                 parts = key.lower().split('+')
                 modifiers = {'ctrl': 'ctrl', 'control': 'ctrl', 'alt': 'alt', 'option': 'alt', 'shift': 'shift', 'cmd': 'super', 'command': 'super', 'super': 'super'}
@@ -171,10 +181,22 @@ class LinuxBackend:
                 if len(parts) > 5 or any(part not in modifiers for part in parts[:-1]) or len(set(modifiers[part] for part in parts[:-1])) != len(parts) - 1:
                     raise ValueError('Unsupported key chord')
                 last = parts[-1]
-                if last not in keys and (len(last) != 1 or last not in 'abcdefghijklmnopqrstuvwxyz0123456789'):
+                if last not in keys and last not in ('f' + str(number) for number in range(1, 13)) and (len(last) != 1 or last not in 'abcdefghijklmnopqrstuvwxyz0123456789'):
                     raise ValueError('Unsupported key')
-                chord = '+'.join([modifiers[part] for part in parts[:-1]] + [keys.get(last, last)])
-                event(['key', '--clearmodifiers', chord])
+                sequence = [modifiers[part] for part in parts[:-1]] + [keys.get(last, last.upper() if last.startswith('f') and len(last) > 1 else last)]
+                held = []
+                try:
+                    for name in sequence:
+                        check()
+                        held.append(name)
+                        run(['keydown', name])
+                        submitted = True
+                finally:
+                    for name in reversed(held):
+                        try:
+                            run(['keyup', name])
+                        except Exception:
+                            interrupted = True
             elif action == 'scroll':
                 button = 4 if amount > 0 else 5
                 for _ in range(min(20, max(1, abs(amount) // 50))):

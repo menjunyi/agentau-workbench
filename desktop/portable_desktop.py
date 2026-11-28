@@ -331,6 +331,21 @@ def selftest():
             if not result['interrupted'] or not any(event[0] == 'mouseup' for event in events):
                 raise AssertionError('Interrupted native press did not attempt release')
             checks.append('interrupted-' + operation + '-attempts-release')
+        for operation, arguments in (('key', {'key': 'ctrl+a'}), ('type', {'text': 'fixture'})):
+            events = []
+            def interrupted_keyboard(arguments):
+                events.append(arguments)
+                if arguments[0] in ('keydown', 'type'):
+                    raise InterruptedError('Synthetic interruption during keyboard input')
+                return ''
+            linux_x11.run = interrupted_keyboard
+            try:
+                linux_x11.LinuxBackend.__new__(linux_x11.LinuxBackend).perform(operation, proof['targets'][0], **arguments)
+            except InterruptedError:
+                pass
+            if not any(event[0] == 'keyup' for event in events):
+                raise AssertionError('Interrupted native keyboard input did not attempt release')
+            checks.append('interrupted-' + operation + '-attempts-release')
     finally:
         linux_x11.run = original_run
     return {'ok': True, 'desktopInputSubmitted': False, 'checks': checks}

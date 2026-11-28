@@ -44,6 +44,14 @@ class BackendTests(unittest.TestCase):
             backend.perform('type', {}, text='Fixture', check=lambda: (_ for _ in ()).throw(ValueError('revoked')))
         self.assertEqual(backend.events, [])
 
+    def test_extended_keys_mark_down_and_release_without_changing_unicode_events(self):
+        for code in (0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B):
+            self.assertEqual(backend_module.keyboard_flags(code), 1)
+            self.assertEqual(backend_module.keyboard_flags(code, 2), 3)
+        self.assertEqual(backend_module.keyboard_flags(ord('A')), 0)
+        self.assertEqual(backend_module.keyboard_flags(0, 4), 4)
+        self.assertEqual(backend_module.keyboard_flags(0, 6), 6)
+
     def test_revoked_key_chord_releases_already_pressed_modifier(self):
         backend = self.fake()
         checks = []

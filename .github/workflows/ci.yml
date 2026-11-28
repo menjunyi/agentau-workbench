@@ -72,12 +72,14 @@ jobs:
       - name: Install isolated desktop test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes python3-pyatspi python3-pil python3-mss xdotool dbus-x11 openbox python3-gi gir1.2-gtk-3.0 at-spi2-core xvfb
+          sudo apt-get install --yes python3-pyatspi python3-pil python3-venv xdotool dbus-x11 openbox python3-gi gir1.2-gtk-3.0 at-spi2-core xvfb
+          python3 -m venv --system-site-packages desktop/.venv
+          desktop/.venv/bin/python -m pip install -r desktop/requirements.txt
       - name: Exercise the child-owned X11 fixture
         shell: bash
         run: |
           mkdir -p artifacts/linux-desktop-smoke
-          dbus-run-session -- xvfb-run -a sh -c 'openbox >artifacts/linux-desktop-smoke/openbox.log 2>&1 & exec /usr/bin/python3 desktop/gui_smoke.py --run --evidence artifacts/linux-desktop-smoke' | tee artifacts/linux-desktop-smoke/stdout.json
+          dbus-run-session -- xvfb-run -a sh -c 'openbox >artifacts/linux-desktop-smoke/openbox.log 2>&1 & exec desktop/.venv/bin/python desktop/gui_smoke.py --run --evidence artifacts/linux-desktop-smoke' | tee artifacts/linux-desktop-smoke/stdout.json
       - name: Retain native Linux evidence
         if: always()
         uses: actions/upload-artifact@v4
