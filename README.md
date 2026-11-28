@@ -190,6 +190,7 @@ npm test
 - **VM creation timed out:** setup allows up to 60 minutes for first-time creation and shows Lima's progress. A timeout preserves the profile and any partial VM. Inspect `limactl list --json`; for your own partial VM, start its named instance, then rerun the same setup command with `--resume`. Its project marker must pass verification before binding.
 - **A first install stopped after VM provisioning:** if this is your own running VM and the profile is unchanged, rerun the same setup command with `--resume`. It verifies the VM's root-owned marker before binding; a mismatch is refused.
 - **Desktop unavailable:** check [desktop setup](docs/desktop.md). Headless Linux and a locked/disconnected Windows user session cannot provide ordinary interactive desktop control.
+- **Empty AI reply:** the workbench can retry one blank primary reply within the current round limit. Saved actions are not replayed. If it still stops, inspect the error and current result before continuing; see [recovery conditions](docs/wiki/runtime_and_reasoning/model_transport_and_diagnostics.md#one-bounded-empty-primary-reply-retry).
 - **AI request rejected:** confirm your own key and provider account access. Provider limits and model quality still apply.
 
 See [first tasks and expected results](docs/examples.md), [architecture and boundaries](docs/architecture.md), [verification status](docs/acceptance.md), and [source provenance](NOTICE.md).

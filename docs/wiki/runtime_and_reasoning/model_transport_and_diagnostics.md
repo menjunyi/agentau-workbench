@@ -8,7 +8,7 @@ Start with the [guide index](../index.md), [installation and bootstrap guide](..
 
 This page was generated on 2026-11-28 from [model.mjs](../../../model.mjs), [model-diagnostics.mjs](../../../model-diagnostics.mjs), [config.mjs](../../../config.mjs), [runtime.mjs](../../../runtime.mjs), and [server.mjs](../../../server.mjs). Installation details were checked against [scripts/setup.mjs](../../../scripts/setup.mjs), [bootstrap.py](../../../bootstrap.py), [project-profile.mjs](../../../project-profile.mjs), and the [portable release design](../../portable-release-design.md). The source was reconciled against commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`. See [source fingerprints and verification limits](../source_snapshot.md).
 
-The optional response-format path below was reconciled against `7986c41` on 2026-11-29. Other sections retain their earlier review scope. This documentation edit did not execute installation, provider requests, Lima isolation or desktop acceptance; see the [acceptance record](../../acceptance.md) for separately executed results.
+The optional response-format path was reconciled against `7986c41`, and bounded empty-primary-reply recovery against `e2a18c5`, on 2026-11-29. Other sections retain their earlier review scope. This documentation edit did not execute installation, provider requests, Lima isolation or desktop acceptance; see the [acceptance record](../../acceptance.md) for separately executed results.
 
 ## 1. Prepare the installation and enter your own key
 
@@ -121,7 +121,7 @@ sequenceDiagram
   end
 ```
 
-`completion()` returns the provider response, not the normalized message. The runtime uses response usage metadata, checks cancellation, then invokes `validateMessage()`. A successful normalized message has `role: "assistant"`, string content or `null`, and `tool_calls` only when nonempty. Provider reasoning, refusal and extra fields are not copied into that normalized message.
+`completion()` returns the provider response, not the normalized message. The primary runtime calls `validateMessage()` before confirming source delivery, records reported usage even for an invalid reply, and checks cancellation before dispatch or recovery. A successful normalized message has `role: "assistant"`, string content or `null`, and `tool_calls` only when nonempty. Provider reasoning, refusal and extra fields are not copied into that normalized message.
 
 Validation rejects non-string content except `null`/missing, `content_filter`, non-array tool calls, and a response with neither nonblank content nor tool calls. It does not validate every tool-call name, argument or identifier. Those checks occur later in runtime recovery/call validation. A nonempty array can therefore pass message validation while containing an invalid call.
 
@@ -129,13 +129,21 @@ Only `choices[0]` drives completion behavior. Other choices may appear in bounde
 
 The diagnostic error wording says that this response dispatched no new local tool action and earlier saved results are retained. This refers to the rejected response. It does not roll back earlier actions or prove whether a provider-side tool ran.
 
+### One bounded empty-primary-reply retry
+
+The custom-tool runtime can retry once per run when validation throws a typed `ModelResponseError` with `modelFailureCategory: "empty_completion"` and the actual envelope has exactly one assistant choice, finish reason `stop`, blank/null/missing content, `tool_calls` absent, null or an empty array, no legacy function call and no refusal. At least one round must remain. The retry consumes the next existing `maxSteps` round; it does not extend that budget. A second empty response, even after a successful intervening round, remains an error.
+
+The empty response is not appended as an assistant/tool message and dispatches no local tool. Earlier messages and journaled results remain intact; the retry uses normal context preparation rather than replaying actions. Reported usage includes the empty reply, and its private structural diagnostic is retained when safe storage succeeds. Only a valid, uncancelled primary response can confirm source delivery. A fixed visible status announces the one retry; the runtime yields and checks Stop before another request.
+
+This is a primary conversation-loop recovery. Image analysis, native actions, HTTP failures, filtered/truncated replies, explicit refusals, malformed content and ambiguous envelopes are not automatically retried by this rule. The transport and diagnostic recorder still issue no retry of their own. The next reply can fail or require a new observation; recovery does not clear desktop verification or establish task success.
+
 ## 3. Investigate a failed response
 
 1. Read the session error and note its category/message and diagnostic UUID, if shown. HTTP errors include status and elapsed time while withholding response details.
 2. Find the selected profile's `paths.stateRoot`. Setup defaults it to `~/.local/share/agentau-workbench/p/<id>`; do not assume that path for a custom profile.
 3. Inspect `<stateRoot>/model-failures/<UUID>.json` locally. Check `category`, `status`, `elapsedMs`, `observed`, and request settings before retrying.
 4. Compare counts, lengths and hashes to determine whether failures repeat with the same request/response structure. Diagnostic files cannot reconstruct the prompt or provider body.
-5. Correct the indicated setting, key, connection or task size, then continue through the normal session UI. This transport performs no automatic retry and its recorder sends no additional request.
+5. Correct the indicated setting, key, connection or task size, then continue through the normal session UI. The transport and recorder send no additional request themselves; the primary runtime has only the bounded empty-stop retry described above.
 
 | Category or symptom | Meaning and next step |
 | --- | --- |
@@ -146,7 +154,7 @@ The diagnostic error wording says that this response dispatched no new local too
 | `unsupported_content_type` | Content was neither string, null nor missing. The consumer expects text content. |
 | `filtered_completion` | First choice reports `content_filter`. Review the task before resubmission. |
 | `malformed_tool_calls` | The tool-call container has an unsupported type. Individual call failures are checked elsewhere. |
-| `empty_completion` | Neither nonblank text nor a nonempty tool-call array was supplied. Reasoning-only content does not satisfy validation. |
+| `empty_completion` | Neither nonblank text nor a nonempty tool-call array was supplied. The primary runtime retries only the eligible single-assistant `stop` case once within its remaining round budget; reasoning-only content does not satisfy validation. |
 | `truncated_completion` | Provider reported `length`. Check whether the runtime blocked a truncated tool call; reduce task size. |
 | `invalid_completion` | Fallback category for unexpected message-validation errors. |
 | Fetch failure, cancellation or timeout | Fetch/body-read exceptions propagate outside the diagnostic-recording path. A private file is not guaranteed. |
