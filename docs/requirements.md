@@ -28,4 +28,5 @@ The following repairs require their own evidence before acceptance:
 - Desktop capture failures must show a bounded cause and recovery guidance without exposing arbitrary helper output or granting input authority.
 - A maximized window's invisible borders must not be confused with visible content outside the primary display. Actual Windows fixture evidence must establish the geometry behavior.
 - Direct literal typing identified from human instructions must use exact source text. A changed or unverified literal must not reach native input. Provider interpretation, generated text and other unsupported intent cases remain distinct from this check.
+- A desktop action must be followed by a real validated observation before the task can report a completed increment. Assistant prose and claimed checks do not satisfy this condition; an honest blocked or needs-input report remains available.
 - The full Windows browser flow must verify Chinese text against independent native readback, with normal session opt-in, reload persistence and cleanup.
