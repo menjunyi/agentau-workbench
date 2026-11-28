@@ -119,10 +119,16 @@ def main():
             queue.extend(list(element)[:16])
         if observed != 'AgentAU desktop smoke':
             raise RuntimeError('Visible text readback did not match the submitted input')
+        final = backend.snapshot()
+        if not final['frontmost'] or final['frontmost']['pid'] != child.pid or final['frontmost']['window']['label'] != title:
+            raise RuntimeError('The fixture lost foreground ownership before final capture')
+        final_png, final_width, final_height = backend.png()
         result = {'ok': True, 'platform': 'linux-x11', 'fixture': 'temporary GTK window', 'screenshot': {'pixelWidth': width, 'pixelHeight': height, 'sha256': hashlib.sha256(png).hexdigest()},
+                  'finalScreenshot': {'pixelWidth': final_width, 'pixelHeight': final_height, 'sha256': hashlib.sha256(final_png).hexdigest()},
                   'checks': ['AT-SPI foreground identity', 'primary screenshot PNG', 'observed-target mouse click', 'visible button result', 'focused text input', 'native text readback'],
                   'providerCalls': 0, 'externalAppsOperated': False}
         if args.evidence:
+            (args.evidence / 'linux-x11-result.png').write_bytes(final_png)
             (args.evidence / 'linux-x11-smoke.json').write_text(json.dumps(result, indent=2) + '\n')
         print(json.dumps(result))
     finally:
