@@ -367,7 +367,7 @@ def main():
         result['coding'] = {'deliveredInUI': True, 'savedCodeReopened': True, 'reloadPreservedSession': True,
                             'vmNodeTestReceiptVisible': True,
                             'visibleFile': args.code_file, 'visibleFileSHA256': hashlib.sha256(source.encode()).hexdigest(),
-                            'independentVMTest': 'Verified separately by the workflow; this script does not submit shell tasks through an API.'}
+                            'independentVMTest': 'Pending separate workflow verification; this UI script does not attest that later check.'}
         phase = 'desktop'
         browser.new_session(); browser.settings(desktop=True)
         browser.screenshot('05-desktop-enabled')
