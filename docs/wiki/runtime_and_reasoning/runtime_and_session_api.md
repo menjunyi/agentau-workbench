@@ -115,6 +115,43 @@ Compaction uses deterministic controller records, preserves exact human instruct
 
 `POST /api/compact` returns `{ "compacted": true }` after `startCompact` finishes, even when `startCompact` caught an error or Stop. Confirm the session status and recorded events; this response field alone does not prove successful compaction.
 
+## Verified campaign demo
+
+The optional campaign panel runs a fixed workflow for the fictional Little Fern
+Workshop. Product and delivery details come from the [public Fieldnote Studio
+sample](https://menjunyi.github.io/fieldnote-studio/app.js). Campaign prices,
+dates, and creative constraints are local experiment data.
+
+1. Start a new campaign with fault injection and **Local repair**. A passing
+   Instagram and email can be reused after the first poster price fails.
+2. Start another campaign with **Full rerun** and the same inputs. On the first
+   rejection this strategy regenerates all three channels. Both strategies
+   allow one recovery pass and at most six model attempts per input revision.
+3. Change the price and select **Apply changes**. The three channels depend on
+   the shared facts and must be rechecked. Clearing a required field pauses
+   before dispatch. Supply it and apply the changes to proceed.
+4. Use **Stop** to cancel a live request. Use **Continue interrupted run** after
+   cancellation, interruption, or a provider error to recheck saved evidence
+   and continue with the remaining budget.
+
+The controller uses tool-free Agentaus completions. Each evidence record names
+the node, input and artifact fingerprints, check version, verdict and failed
+conditions. Price and dates are compared against the submitted facts and
+rendered from verified values. The copy check covers required fields, explicit
+number and currency markers, month names and the configured forbidden phrase.
+Marketing quality, implied claims, and semantic repetition require separate
+review. The panel reports attempts and provider-reported tokens. Paged events
+record failures, reuse and final verification. When a run ends without all
+channels passing, the bundle lists its blocking channels and no final copy
+is published. A missing candidate field is recorded as an observed null.
+
+`POST /api/campaign` takes `sessionId` and action `start`, `revise`, or
+`continue`. Start and revise accept `price`, `start`, `end`, `task`, boolean
+`inject`, and strategy `local` or `full`. Continue uses the saved inputs.
+`GET /api/state` returns the selected session's campaign as `campaign`, keyed
+by `campaignSessionId`. The run shares the session lock, private persistence,
+maintenance gate, and Stop with ordinary chat.
+
 ## Local HTTP interface
 
 Use the UI port from the selected profile for the following routes. Requests need a loopback `Host`; supplied origins must match `http://127.0.0.1:<uiPort>` or `http://localhost:<uiPort>`. The UI API has no separate bearer-token check. Keep it local. JSON bodies have a 2000000-byte limit, and responses use `Cache-Control: no-store`.

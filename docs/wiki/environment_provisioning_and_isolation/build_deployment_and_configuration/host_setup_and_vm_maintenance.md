@@ -189,3 +189,7 @@ Setup prepares installations; it does not migrate existing bindings. `scripts/vm
 The regular CI workflow runs source checks on Linux and macOS, portable contracts, and native desktop fixtures without a provider key. The native Windows fixture passed in [CI run 46135251169](https://github.com/menjunyi/agentau-workbench/actions/runs/46135251169): it verified UI Automation targets, a real primary-display PNG, typed-text readback and a button event in its own neutral window. The separately triggered [full Windows WSL2 acceptance](../../../wsl2-acceptance.md) passed installation, real-provider coding, native desktop actions and cleanup on Windows Server 2025 x64. Consult the [acceptance record](../../../acceptance.md) for platform and provider limits. The portable helper `selftest` submits no desktop input.
 
 Before reporting a platform installation accepted, record its host/architecture, source hashes, fresh synthetic project, actual VM launch, normal UI task, saved edit/check results, restart recovery, and any separately exercised desktop capture/input/outcome.
+
+### Restart after suspending the controller
+
+On Linux and WSL2 with pidfd support, interactive `npm start` closes a paused controller owned by the current user after verifying its command, activation file and project binding against the selected profile. Running controllers require an explicit stop with Ctrl+C. Use a separate port range for another installation.

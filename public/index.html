@@ -29,6 +29,25 @@
           <span id="status" role="status">Loading</span>
         </header>
         <div id="activity" role="status"></div>
+        <details class="campaign">
+          <summary>Verified campaign · Little Fern Workshop</summary>
+          <form id="campaign-form">
+            <label>Price <input id="campaign-price" value="AUD 48.00"></label>
+            <label>Start <input id="campaign-start" type="date" value="2026-12-10"></label>
+            <label>End <input id="campaign-end" type="date" value="2026-12-24"></label>
+            <label>Campaign request <input id="campaign-task" maxlength="2000" placeholder="Optional copy guidance"></label>
+            <label>Recovery
+              <select id="campaign-strategy"><option value="local">Local repair</option><option value="full">Full rerun</option></select>
+            </label>
+            <label><input id="campaign-inject" type="checkbox"> Inject a wrong poster price once</label>
+            <div>
+              <button id="campaign-run" type="submit">Start new campaign</button>
+              <button id="campaign-revise" type="button" class="secondary">Apply changes</button>
+              <button id="campaign-continue" type="button" class="secondary">Continue interrupted run</button>
+            </div>
+          </form>
+          <div id="campaign-output" aria-live="polite"></div>
+        </details>
         <section class="context">
           <div><label>Workspace</label><span id="project" style="overflow-wrap:anywhere"></span><code id="workspace"></code></div>
           <div><label>Read-only reference</label><code id="reference"></code></div>

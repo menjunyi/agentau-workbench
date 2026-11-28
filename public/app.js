@@ -1,4 +1,5 @@
 const $ = (s) => document.querySelector(s);
+let campaignFormKey = "", campaignPending = false;
 let state,
   selected = initialSelection(),
   selectionIntent = 0,
@@ -44,6 +45,7 @@ const labels = {
   permissions_waiting: "Waiting for user",
   permissions_error: "Permissions window error",
   settings: "Settings saved",
+  campaign: "Verified campaign",
 };
 function tabSelectionStore() {
   try { return window.sessionStorage; } catch { return null; }
@@ -215,6 +217,8 @@ function render() {
   }
   const signature = JSON.stringify({
     selected,
+    campaign: state.campaignSessionId === selected ? state.campaign : null,
+    campaignPending,
     profile: state.profile,
     workspace: state.workspace,
     status: s.status,
@@ -242,6 +246,7 @@ function render() {
   const running = ["running", "waiting", "tool", "compacting"].includes(
     s.status,
   );
+  renderCampaign(running);
   $("#title").textContent = s.title;
   $("#activity").textContent = activityText(s);
   $("#provider").textContent =
@@ -337,6 +342,74 @@ function render() {
         .join("\n\n")
     : "No background processes";
 }
+function renderCampaign(running) {
+  const run = state.campaignSessionId === selected ? state.campaign : null;
+  const formKey = JSON.stringify([selected, run?.input]);
+  if (formKey !== campaignFormKey) {
+    campaignFormKey = formKey;
+    $("#campaign-price").value = run?.input.price ?? "AUD 48.00";
+    $("#campaign-start").value = run?.input.start ?? "2026-12-10";
+    $("#campaign-end").value = run?.input.end ?? "2026-12-24";
+    $("#campaign-task").value = run?.input.task ?? "";
+    $("#campaign-strategy").value = run?.input.strategy ?? "local";
+    $("#campaign-inject").checked = run?.input.inject ?? false;
+  }
+  const disabled = running || state.maintenance || campaignPending;
+  $("#campaign-run").disabled = disabled;
+  $("#campaign-revise").disabled = disabled || !run;
+  $("#campaign-continue").disabled = disabled || !["stopped", "interrupted", "error"].includes(run?.status);
+  const output = $("#campaign-output");
+  output.replaceChildren();
+  if (!run) return;
+  output.append(node("p", run.status.replaceAll("_", " ") + " · " + run.requests + " model attempts"
+    + " · " + run.tokens.input + " input / " + run.tokens.output + " output tokens reported"));
+  const list = node("ul");
+  for (const { node: id, evidence, blockedBy } of run.nodes) {
+    list.append(node("li", id + " · " + (evidence
+      ? evidence.verdict + " · " + evidence.artifact.slice(0, 12)
+      : blockedBy?.length ? "blocked by " + blockedBy.join(", ") : "pending")));
+  }
+  output.append(list);
+  if (run.lastFailure) {
+    const evidence = node("details");
+    evidence.append(node("summary", "Latest failed or unresolved check"), node("pre", JSON.stringify(run.lastFailure, null, 2)));
+    output.append(evidence);
+  }
+  for (const [channel, copy] of Object.entries(run.final || {})) {
+    output.append(node("h3", channel), node("pre", copy));
+  }
+}
+
+async function submitCampaign(action) {
+  if (campaignPending) return;
+  campaignPending = true;
+  render();
+  try {
+    await api("/api/campaign", {
+      sessionId: selected, action,
+      price: $("#campaign-price").value,
+      start: $("#campaign-start").value,
+      end: $("#campaign-end").value,
+      task: $("#campaign-task").value,
+      strategy: $("#campaign-strategy").value,
+      inject: $("#campaign-inject").checked,
+    });
+    await poll();
+  } catch (e) {
+    error(e);
+  } finally {
+    campaignPending = false;
+    render();
+  }
+}
+
+$("#campaign-form").onsubmit = (event) => {
+  event.preventDefault();
+  return submitCampaign("start");
+};
+$("#campaign-revise").onclick = () => submitCampaign("revise");
+$("#campaign-continue").onclick = () => submitCampaign("continue");
+
 function renderEvent(e) {
   const box = node("article", undefined, "message " + e.type);
   box.dataset.eventId = String(e.id);

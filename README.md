@@ -146,6 +146,15 @@ Open [http://127.0.0.1:8820](http://127.0.0.1:8820), or your selected port. Crea
 
 Changes are local. Review your Git diff and commit/push through your normal Git workflow. The VM shell has restricted network access and is not a GitHub publishing service.
 
+## Verified campaign demo
+
+Open **Verified campaign · Little Fern Workshop** in a session. Start with the
+sample price and dates, enable **Inject a wrong poster price once**, and choose
+**Local repair**. The Workbench generates Instagram, email, and poster copy
+through Agentaus, then displays verification evidence and the final copy. Use
+a new run with **Full rerun** for comparison, or apply a changed price to
+invalidate the three channels. See the [campaign workflow and limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#verified-campaign-demo).
+
 ## Desktop control
 
 Desktop control is optional and separate from code execution. Enable it when creating the installation with `--desktop`, then explicitly enable Desktop control for the session. The model observes the screen through Agentaus image analysis and receives opaque IDs for current OS targets. It cannot submit arbitrary shell commands or raw screen coordinates to the desktop helper.
@@ -183,7 +192,7 @@ npm test
 ```
 
 - **Missing Lima or tools:** run `npm run doctor`; install the listed prerequisites and check PATH.
-- **Port occupied:** use `--port` with three free ports as described above.
+- **Port occupied:** On supported Linux and WSL2 hosts, `npm start` closes a paused controller matching the selected project and source checkout before binding. Stop a running controller from its original terminal with Ctrl+C. For a different project using those ports, configure three free ports with `--port`.
 - **Unsafe profile or path:** keep source/profile/state on your local user filesystem, not a world-writable directory or Windows drive mount.
 - **Native authorization socket path too long:** use a shorter project ID and a shorter user-local state path; inspect the generated profile before retrying.
 - **VM binding error:** use a fresh project ID for a new machine. Setup deliberately refuses copied state or a VM belonging to another project.

@@ -2,8 +2,52 @@
 """Load an existing credential privately, then replace this process with Node."""
 import json,os,sys,shutil,subprocess,getpass
 from pathlib import Path
+import select
+import signal
 root=Path(__file__).resolve().parent
 source=Path(os.environ.get('AGENTAU_SOURCE_ROOT',str(root)))
+def reap_paused_controller(node, source, selected):
+    """Release a suspended interactive controller with the same verified identity."""
+    if not (sys.platform.startswith('linux') and hasattr(os, 'pidfd_open')
+            and hasattr(signal, 'pidfd_send_signal')):
+        return
+    command = [os.fsencode(node), os.fsencode(source / 'server.mjs')]
+    identity = {
+        os.fsencode('AGENTAU_PROFILE=' + selected['activationFile']),
+        os.fsencode('AGENTAU_EXPECTED_BINDING_SHA256=' + selected['bindingSHA256']),
+        os.fsencode('AGENTAU_EXPECTED_PROFILE_SHA256=' + selected['profileSHA256']),
+        b'AGENTAU_AUTOSTART_VM=1',
+    }
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            if entry.stat().st_uid != os.getuid():
+                continue
+            if (entry / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0') != command:
+                continue
+            handle = os.pidfd_open(int(entry.name))
+            try:
+                if (entry / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0') != command:
+                    continue
+                metadata = set((entry / 'environ').read_bytes().split(b'\0'))
+                if not identity.issubset(metadata):
+                    continue
+                status = (entry / 'status').read_text().splitlines()
+                if not any(line.split()[:2] == ['State:', 'T'] for line in status):
+                    continue
+                for action in (signal.SIGTERM, signal.SIGCONT):
+                    signal.pidfd_send_signal(handle, action)
+                poller = select.poll()
+                poller.register(handle, select.POLLIN)
+                if not poller.poll(5000):
+                    raise RuntimeError('The paused AgentAU controller did not exit in time.')
+                print('Released paused AgentAU controller ' + entry.name + '.', file=sys.stderr)
+            finally:
+                os.close(handle)
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+
 try:
     node=shutil.which('node')
     if not node: raise RuntimeError('Node.js is unavailable.')
@@ -53,6 +97,8 @@ try:
     if not key and sys.stdin.isatty():
         key=getpass.getpass('Agentaus API key (input hidden): ').strip()
     if not key: raise RuntimeError('Provide your own Agentaus API key at the prompt or through AGENTAUS_API_KEY.')
+    if os.environ.get('AGENTAU_REAP_PAUSED_CONTROLLER') == '1':
+        reap_paused_controller(node, source, selected)
     env={k:v for k,v in os.environ.items() if not any(x in k.upper() for x in ('API_KEY','AUTH_TOKEN','SECRET_ACCESS','SESSION_TOKEN'))}
     read_fd,write_fd=os.pipe()
     os.set_inheritable(read_fd,True)
@@ -64,6 +110,7 @@ try:
     env['AGENTAU_EXPECTED_PROFILE_SHA256']=selected['profileSHA256']
     env['AGENTAU_EXPECTED_CORE_INSTALLATION_SHA256']=core_hash
     env.pop('AGENTAU_LEGACY_ADOPTION',None)
+    env.pop('AGENTAU_REAP_PAUSED_CONTROLLER',None)
     os.execve(node,[node,str(source/'server.mjs')],env)
 except Exception as e:
     print('AgentAU could not start: '+type(e).__name__,file=sys.stderr)

@@ -22,6 +22,7 @@ import {
   sessions,
   createSession,
   start,
+  startCampaign,
   stop,
   view,
   save,
@@ -40,6 +41,7 @@ import {
 import { VM_PREVIEW_PORT, VM_DATA } from "./lima-runner.mjs";
 import { permissionWindowState } from "./permissions.mjs";
 import { sessionSummaries, eventPage } from "./event-pages.mjs";
+import { campaignView } from "./verified-campaign.mjs";
 let permissionRequest = null;
 let gatewayRequests = 0;
 let maintenance = false;
@@ -138,6 +140,8 @@ const handler = async (req, res) => {
         ...(paged ? { eventPage: eventPage(sessions, requestedId, {
           limit: numeric("limit"), after: numeric("after"), before: numeric("before"),
         }) } : {}),
+        campaignSessionId: requestedId,
+        campaign: campaignView(sessions.get(requestedId)?.campaign),
         processes: processList(),
         permissionWindow: permissionWindowState(),
         gatewayRequests,
@@ -195,6 +199,11 @@ const handler = async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/api/session")
       return json(res, 200, view(createSession()));
+    if (req.method === "POST" && url.pathname === "/api/campaign") {
+      const b = await body(req);
+      startCampaign(session(b.sessionId), b);
+      return json(res, 202, { accepted: true });
+    }
     if (req.method === "POST" && url.pathname === "/api/chat") {
       const b = await body(req),
         s = session(b.sessionId);

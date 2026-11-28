@@ -39,3 +39,32 @@ The native Linux job passed six checks: AT-SPI foreground identity, a real prima
 | Physical Windows 11, Intel Mac and Linux ARM64 deployment | No destination-device deployment result is asserted. Architecture-specific configuration and source checks remain separate from executed hosted Windows acceptance. |
 
 Native fixture success alone verifies the adapter. The full Windows route additionally exercised model image analysis and actions on one owned neutral application, with the rejected analysis attempts recorded above. Arbitrary application compatibility and multiple active monitors remain unverified; Wayland and locked/UAC secure desktops remain unsupported. The coding workbench remains local-only and is not a publicly hosted multi-user service.
+
+## Verified campaign development checks
+
+- `npm run check` passed for 64 JavaScript modules.
+- `npm test` passed with 89 passing, 8 skipped, and no failures. The new
+  deterministic tests exercise local recovery versus full rerun, shared fact
+  changes, missing input, persistent failure, and late cancellation. The
+  runtime integration uses mocked Agentaus transport and verifies tool-free
+  requests and the persisted result.
+- Native Linux X11 acceptance was unavailable on the development host.
+  Prerequisite checks found no Xvfb or Openbox and Python could not import
+  `pyatspi`. Native macOS and Windows acceptance were unavailable on this
+  Linux host.
+- Live Agentaus, interactive browser acceptance, controller restart during a
+  campaign, and repeated live comparison runs remain unverified.
+
+### Blocked bundle follow-up
+
+A user-reported live full rerun reached six attempts. The last poster candidate
+had missing campaign fields and the bundle was withheld. A regression test
+reproduces this outcome and verifies the bundle identifies the poster as its
+blocker and the evidence records missing values as null. After the fix,
+`npm run check` passed for 64 modules and `npm test` reported 90 passing,
+8 skipped and no failures. The post-fix live run and browser rendering remain
+unverified. The native platform limits above still apply.
+
+### Interactive restart cleanup
+
+`npm run check` passed for 64 modules and `npm test` reported 90 passing, 8 skipped and no failures. The dedicated paused-process exercise was declined at the approval prompt and live WSL2 restart remains unverified. No new native desktop run was performed.

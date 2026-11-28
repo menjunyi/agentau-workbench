@@ -84,6 +84,33 @@ await test("runtime persists tool results and explicit finish using only mock co
   assert.equal(responses.length, 0);
 });
 
+await test("verified campaign uses tool-free Agentaus requests and persists local repair", async () => {
+  const s = runtime.createSession();
+  const { STATE } = await fixture.import("config.mjs");
+  const channels = [];
+  const reply = (options) => {
+    const payload = JSON.parse(options.body);
+    assert.deepEqual(payload.tools, []);
+    const { channel, facts, feedback } = JSON.parse(payload.messages[1].content);
+    channels.push(channel);
+    if (channels.length === 4) assert.equal(feedback[0].field, "price");
+    return response({ role: "assistant", content: JSON.stringify({
+      copy: "Give a small gift for a sheltered balcony.",
+      price: facts.price, start: facts.start, end: facts.end,
+    }) });
+  };
+  responses = Array(4).fill(reply);
+  runtime.startCampaign(s, { action: "start", inject: true });
+  assert.throws(() => runtime.start(s, "Concurrent chat"), /already running/);
+  await until(() => runtime.activeSessionCount() === 0);
+  assert.equal(s.status, "idle");
+  assert.deepEqual(channels, ["instagram", "email", "poster", "poster"]);
+  const stored = JSON.parse(fs.readFileSync(path.join(STATE, "sessions", s.id + ".json")));
+  assert.equal(stored.campaign.status, "verified");
+  assert.equal(stored.campaign.tokens.input, 4);
+  assert.match(stored.campaign.final.poster, /AUD 48\.00/);
+});
+
 await test("Stop cancels a pending model request without executing a tool", async () => {
   const s = runtime.createSession();
   let requested = false;

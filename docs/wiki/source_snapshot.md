@@ -71,3 +71,26 @@ These files reproduce the complete route at the same tested source commit. The r
 | [scripts/acceptance/verify-calculator.mjs](../../scripts/acceptance/verify-calculator.mjs) | `53e5de99a18b328fb89bf0b189575a7ff332c7053b8966462af1e7dc2f9dede2` |
 
 Return to the [guide index](index.md).
+
+## Verified campaign source fingerprints
+
+This table describes the current campaign implementation. The historical platform fingerprints above retain their original scope.
+
+| Source | SHA-256 |
+| --- | --- |
+| [verified-campaign.mjs](../../verified-campaign.mjs) | `398a6a0651c67071044fe0698e6e81acc2b440164c1c485804ca2fb83c6c5b85` |
+| [little-fern-fixture.mjs](../../little-fern-fixture.mjs) | `024b295dcb9bd90ccc1a25b2dc197de0a9879fae8618b02ee2ee7de4647a89c8` |
+| [runtime.mjs](../../runtime.mjs) | `650662b6dd1d28f31c3f4b9ea8df54ef99efcc278b4cd701116495f05deccd91` |
+| [server.mjs](../../server.mjs) | `ab5dbbff827a2f01f321117fbfb47845c8cc3114c0f4be66b350779640baa48d` |
+| [public/app.js](../../public/app.js) | `c48f91df84fcbe8cd87875f09e6e7af5b9e1be6297c3cb672c67b15a29f52b93` |
+| [public/index.html](../../public/index.html) | `48b4c9f214660ee3961245e5dace6590d1173fcac0032c677eef1c44aace507c` |
+| [public/style.css](../../public/style.css) | `3a69f9c411bbe76513f0a85df3c48e94d646fff4f31ab9c26f026aa444be155c` |
+| [tests/verified-campaign.test.mjs](../../tests/verified-campaign.test.mjs) | `eda0bc0d616af6ea6bdafd224580f10afd1929889b8d6ec14f4acc5a05d2de58` |
+| [tests/runtime-integration-review.test.mjs](../../tests/runtime-integration-review.test.mjs) | `b82ed97cb906b016f82c3f6ef76339948f10487ba6047f1f6060e1379846fede` |
+
+## Interactive launcher source fingerprints
+
+| Source | SHA-256 |
+| --- | --- |
+| [bootstrap.py](../../bootstrap.py) | `0db4e6d882cf60c89b8838b3937175126654f85c77c300a60e45e92ca1cc5f14` |
+| [scripts/start.py](../../scripts/start.py) | `cc50f604ac9595ad2b8805f52e4eb462624f9cd149028b6781b8fb2060185240` |

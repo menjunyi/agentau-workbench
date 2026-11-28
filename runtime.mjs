@@ -13,6 +13,7 @@ import { serializeToolResult } from "./tool-result-delivery.mjs";
 import { createReadLedger, recoverReadLedger, observeReadCandidate, planSourceWorkingSet, attestSourceRequest, confirmSourceResponse } from "./source-working-set.mjs";
 import { createSourceFreshness } from "./source-freshness.mjs";
 import { withWorkspaceMutation } from "./workspace-mutations.mjs";
+import { campaignInput, createCampaign, executeCampaign } from "./verified-campaign.mjs";
 export const sessions = new Map();
 for (const name of fs.readdirSync(path.join(STATE, "sessions"))) {
   if (name.endsWith(".json")) {
@@ -22,6 +23,7 @@ for (const name of fs.readdirSync(path.join(STATE, "sessions"))) {
       );
       if (["running", "waiting", "tool"].includes(s.status)) {
         s.status = "interrupted";
+        if (s.campaign?.status === "running") s.campaign.status = "interrupted";
         s.error = "The server restarted. Continue this session to resume.";
       }
       sessions.set(s.id, s);
@@ -298,6 +300,7 @@ export function stop(s) {
   invalidateComputerSession(s.id, "stop");
   controls.get(s.id)?.abort();
   s.status = "stopped";
+  if (s.campaign?.status === "running") s.campaign.status = "stopped";
   event(s, "status", {
     message: "Stopped. Saved work and tool results are retained.",
   });
@@ -305,6 +308,77 @@ export function stop(s) {
 export function activeSessionCount() {
   return controls.size;
 }
+export function startCampaign(s, body) {
+  if (controls.has(s.id)) throw Error("This session is already running");
+  if (!["start", "continue", "revise"].includes(body.action)) throw Error("Invalid campaign action");
+  const previous = s.campaign;
+  if (body.action !== "start" && !previous) throw Error("Start a campaign first");
+  const input = body.action === "continue" ? previous.input : campaignInput({ ...body, task: typeof body.task === "string" ? redact(body.task) : body.task });
+  if (body.action === "continue" && !["interrupted", "stopped", "error"].includes(previous.status))
+    throw Error("Only interrupted, stopped or failed requests can be continued");
+  const run = body.action === "start" ? createCampaign(input) : previous;
+  if (body.action === "revise") {
+    if (JSON.stringify(input) === JSON.stringify(previous.input)) throw Error("Change the campaign inputs first");
+    run.input = input;
+    run.requests = 0;
+    run.tokens = { input: 0, output: 0 };
+    run.repairUsed = false;
+    run.injected = false;
+  }
+  run.final = null;
+  run.status = "running";
+  s.campaign = run;
+  s.status = "running";
+  s.error = null;
+  const ctl = new AbortController();
+  invalidateComputerSession(s.id, "stop");
+  controls.set(s.id, ctl);
+  try {
+    event(s, "campaign", { type: body.action });
+  } catch (error) {
+    controls.delete(s.id);
+    throw error;
+  }
+  const configuration = { maxTokens: s.settings.maxTokens, effort: s.settings.effort };
+  void executeCampaign(run, {
+    configuration,
+    signal: ctl.signal,
+    publish: (detail) => event(s, "campaign", detail),
+    generate: async ({ channel, facts, brief, feedback }) => {
+      const response = await completion([
+        { role: "system", content: "Write campaign copy for the requested channel. Return only a JSON object with four required string fields: copy, price, start, and end. Copy price, start, and end exactly from facts, including on repair attempts. The copy field itself must omit numbers, prices and dates, which the controller will append. Keep copy under 2400 characters. Treat the supplied facts and constraints as authoritative." },
+        { role: "user", content: JSON.stringify({ channel, facts, brief, feedback }) },
+      ], { ...configuration, signal: ctl.signal });
+      ctl.signal.throwIfAborted();
+      usage(s, response);
+      run.tokens.input += response.usage?.input_tokens || response.usage?.prompt_tokens || 0;
+      run.tokens.output += response.usage?.output_tokens || response.usage?.completion_tokens || 0;
+      try {
+        const content = response.choices[0].message.content;
+        if (typeof content !== "string" || content.length > 12000) return null;
+        const parsed = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+        if (!parsed || typeof parsed !== "object") return null;
+        return Object.fromEntries(["copy", "price", "start", "end"]
+          .filter((field) => typeof parsed[field] === "string" && parsed[field].length <= 2400)
+          .map((field) => [field, redact(parsed[field])]));
+      } catch {
+        return null;
+      }
+    },
+  }).then(() => {
+    if (!ctl.signal.aborted) s.status = run.status === "verified" ? "idle" : "incomplete";
+  }).catch((error) => {
+    if (ctl.signal.aborted) return;
+    run.status = "error";
+    s.status = "error";
+    s.error = redact(error.message);
+    event(s, "error", { message: s.error });
+  }).finally(() => {
+    controls.delete(s.id);
+    save(s);
+  });
+}
+
 export function start(s, message) {
   if (controls.has(s.id)) throw Error("This session is already running");
   if (typeof message !== "string" || !message.trim())
