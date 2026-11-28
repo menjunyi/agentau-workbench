@@ -2,6 +2,7 @@ import {
   MAX_IMAGE_BYTES, validateNativeCapture, buildImageAnalysisRequest,
   validateImageAnalysis, createObservationLease,
 } from './observation-contract.mjs';
+import { createDesktopVerification } from './desktop-verification.mjs';
 
 const captureFailures = {
   foreground_window_outside_primary: {
@@ -58,7 +59,8 @@ function nativeDiagnostics(source) {
 
 // The production adapter supplies fixed native transport and AgentAU completion.
 // Tests replace those boundaries without reading a screen or submitting input.
-export function createDesktopController({ capture, action, analyse, authorize, now, maxAgeMs = 120000 }) {
+export function createDesktopController({ capture, action, analyse, authorize, now, maxAgeMs = 120000,
+  verification = createDesktopVerification() }) {
   const leases = new Map();
   const permits = new Map();
   let owner = null;
@@ -91,6 +93,7 @@ export function createDesktopController({ capture, action, analyse, authorize, n
     state(sessionID) { return leases.get(sessionID)?.state() ?? { sessionID, available: false, observationID: null, reason: 'none' }; },
     observe(session, { signal, trackUsage } = {}) {
       return exclusive(session, signal, async lease => {
+        const verificationTicket = verification.beginObservation(session, { signal });
         const ticket = lease.begin();
         let stage = 'native_transport_unavailable';
         try {
@@ -124,6 +127,7 @@ export function createDesktopController({ capture, action, analyse, authorize, n
           stage = 'image_analysis_invalid';
           const analysis = validateImageAnalysis(nativeCapture, response);
           const accepted = lease.accept(ticket, nativeCapture, analysis);
+          verification.acceptObservation(session, verificationTicket, { signal });
           return {
             observationID: accepted.observationID, capture: accepted.capture,
             analysis: accepted.analysis, actionableTargetCount: accepted.actionableTargetCount,
@@ -150,6 +154,8 @@ export function createDesktopController({ capture, action, analyse, authorize, n
         const cancel = () => permit.revoke();
         signal?.addEventListener('abort', cancel, { once: true });
         try {
+          check(session, signal);
+          verification.beforeInput(session, { signal });
           check(session, signal);
           return await action(permit.request, { signal });
         } finally {

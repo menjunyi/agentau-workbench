@@ -32,6 +32,7 @@ import {
 import { completion } from "./model.mjs";
 import { createDesktopController } from "./desktop-controller.mjs";
 import { createDesktopTextContractGuard } from './desktop-text-contract.mjs';
+import { checkDesktopCompletion, createDesktopVerification } from './desktop-verification.mjs';
 import { createActionAuthorizer } from "./action-authorization.mjs";
 import { searchFiles, searchText } from "./search.mjs";
 import { queryEnvironment } from "./environment-info.mjs";
@@ -194,7 +195,7 @@ export const schemas = [
   ),
   spec(
     "finish_turn",
-    "Finish this turn with an honest status. Use only after tools verify the requested increment, or specify what input is missing. Artifacts must exist; remaining work is explicit.",
+    "Finish this turn with an honest status. Use only after tools verify the requested increment, or specify what input is missing. After desktop input, completed_increment requires a real later computer_observe with validated image analysis. Assistant prose, supplied checks and cached observation results cannot replace that call. blocked/needs_input may report an unresolved verification. Artifacts must exist; remaining work is explicit.",
     {
       status: {
         type: "string",
@@ -564,6 +565,8 @@ async function executeUnlocked(name, a, ctx) {
       };
     }
     case "finish_turn": {
+      const unverified = checkDesktopCompletion(ctx.session, a.status, { signal: ctx.signal });
+      if (unverified) return unverified;
       for (const file of a.artifacts || []) {
         const p = within(file);
         if (!fs.existsSync(p))
@@ -611,6 +614,10 @@ async function executeUnlocked(name, a, ctx) {
 }
 const authorizeAction = DESKTOP_AVAILABLE ? createActionAuthorizer(STATE) : null;
 const desktop = DESKTOP_AVAILABLE ? createDesktopController({
+  verification: createDesktopVerification({ persist: session => {
+    if (typeof session.id !== 'string' || !/^[A-Za-z0-9-]{1,128}$/.test(session.id)) throw Error('Invalid desktop session identity.');
+    atomic(path.join(STATE, 'sessions', session.id + '.json'), session);
+  } }),
   capture: options => computer("computer_observe", {}, options),
   action: (request, options) => computer("computer_action", request, options),
   authorize: authorizeAction.authorize,

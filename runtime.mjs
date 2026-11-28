@@ -13,6 +13,7 @@ import { serializeToolResult } from "./tool-result-delivery.mjs";
 import { createReadLedger, recoverReadLedger, observeReadCandidate, planSourceWorkingSet, attestSourceRequest, confirmSourceResponse } from "./source-working-set.mjs";
 import { createSourceFreshness } from "./source-freshness.mjs";
 import { withWorkspaceMutation } from "./workspace-mutations.mjs";
+import { checkDesktopCompletion } from './desktop-verification.mjs';
 export const sessions = new Map();
 for (const name of fs.readdirSync(path.join(STATE, "sessions"))) {
   if (name.endsWith(".json")) {
@@ -464,6 +465,8 @@ async function run(s, ctl) {
             save(s);
           }
         }
+        if (fn.name === "finish_turn" && !result.error)
+          result = checkDesktopCompletion(s, result.status, { signal: ctl.signal }) || result;
         const sourceLedger = sourceState(s);
         const delivery = serializeToolResult(result, { redact });
         const toolMessage = { role: "tool", tool_call_id: call.id, content: delivery.content };
