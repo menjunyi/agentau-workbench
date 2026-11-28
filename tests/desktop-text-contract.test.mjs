@@ -193,11 +193,22 @@ test('a stalled semantic provider is aborted within its review deadline', async 
 });
 
 test('literal mode refuses printable spelling/paste chords while retaining navigation/select/submit', async () => {
-  const f = fixture(), s = session(); await f.guard.beforeObserve(s, { signal: f.signal });
+  const f = fixture(undefined, { platform: 'darwin' }), s = session(); await f.guard.beforeObserve(s, { signal: f.signal });
   for (const key of ['h', 'shift+h', '1', 'space', 'ctrl+v', 'command+v', 'ctrl+shift+v', 'alt+x', 'ctrl+ctrl+a'])
     assert.equal(f.guard.beforeAction(s, { action: 'key', key }, { signal: f.signal }).ok, false, key);
   for (const key of ['ctrl+a', 'command+a', 'left', 'shift+right', 'home', 'ctrl+end', 'tab', 'enter', 'backspace'])
     assert.equal(f.guard.beforeAction(s, { action: 'key', key }, { signal: f.signal }).ok, true, key);
+});
+
+test('literal select-all permits Control on every host and Command aliases only on macOS', async () => {
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    const s = session(), f = fixture(undefined, { platform });
+    await f.guard.beforeObserve(s, { signal: f.signal });
+    for (const key of ['ctrl+a', 'control+a'])
+      assert.equal(f.guard.beforeAction(s, { action: 'key', key }, { signal: f.signal }).ok, true, `${platform}: ${key}`);
+    for (const key of ['command+a', 'cmd+a', 'win+a', 'super+a'])
+      assert.equal(f.guard.beforeAction(s, { action: 'key', key }, { signal: f.signal }).ok, platform === 'darwin', `${platform}: ${key}`);
+  }
 });
 
 test('ASCII span decisions use indexed source boundaries and reject split surrogates or omitted history', () => {

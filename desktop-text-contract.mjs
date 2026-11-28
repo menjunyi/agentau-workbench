@@ -172,7 +172,7 @@ export async function reviewDesktopTextIntent(context, { review, signal, trackUs
   } finally { clearTimeout(timer); combined.removeEventListener('abort', abort); }
 }
 
-function allowedLiteralKey(key) {
+function allowedLiteralKey(key, platform) {
   if (!unicode(key, 64)) return false;
   const parts = key.toLowerCase().split('+'), last = parts.pop();
   const aliases = { ctrl: 'control', control: 'control', alt: 'alt', option: 'alt', shift: 'shift',
@@ -180,12 +180,13 @@ function allowedLiteralKey(key) {
   if (parts.length > 4 || parts.some(part => !Object.hasOwn(aliases, part))) return false;
   const modifiers = parts.map(part => aliases[part]);
   if (new Set(modifiers).size !== modifiers.length) return false;
-  if (last === 'a' && modifiers.length === 1 && ['control', 'command'].includes(modifiers[0])) return true;
+  if (last === 'a' && modifiers.length === 1
+      && (modifiers[0] === 'control' || platform === 'darwin' && modifiers[0] === 'command')) return true;
   return ['enter', 'return', 'tab', 'escape', 'backspace', 'delete', 'left', 'right', 'up', 'down',
     'home', 'end', 'pageup', 'pagedown'].includes(last);
 }
 
-export function createDesktopTextContractGuard({ review, invalidate, timeoutMs = 60000 } = {}) {
+export function createDesktopTextContractGuard({ review, invalidate, timeoutMs = 60000, platform = process.platform } = {}) {
   if (typeof review !== 'function' || typeof invalidate !== 'function') invalid();
   const states = new WeakMap();
   const refusal = (session, stage) => {
@@ -281,7 +282,7 @@ export function createDesktopTextContractGuard({ review, invalidate, timeoutMs =
           return refusal(session, 'desktop_literal_mismatch');
       } else if (args && Object.hasOwn(args, 'text_ref')) return refusal(session, 'desktop_literal_arguments_invalid');
       if (contract.mode === 'direct_literal') {
-        if (args?.action === 'key' && !allowedLiteralKey(args.key))
+        if (args?.action === 'key' && !allowedLiteralKey(args.key, platform))
           return refusal(session, 'desktop_literal_key_refused');
       }
       return { ...describe(state, ['type', 'key'].includes(args?.action) ? args.action : null, resolvedRef), args: resolvedArgs };
