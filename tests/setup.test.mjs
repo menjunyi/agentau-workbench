@@ -12,6 +12,14 @@ const armDigest = '63a93bd5a8d76e33b15ceb5daa3657bd79be804748051ab178e643b0f5da2
 const amdDigest = '8800651811af9a85465ad1d552add729947bb16488dddb4a9b5305a3d97332b2';
 const template = fs.readFileSync(path.join(sourceRoot, 'scripts/vm-agentau.yaml'), 'utf8');
 const posixUser = ['darwin', 'linux'].includes(process.platform) && process.getuid?.() !== 0;
+// These children exercise configuration and mocked VM state, not host hardware.
+// Real KVM permissions and denied-device refusal are checked in host-platform.test.mjs.
+const absentKvmPrelude = `import fs from 'node:fs';
+const fixtureStat=fs.statSync;
+fs.statSync=function(file,...args){
+ if(file==='/dev/kvm')throw Object.assign(Error('Synthetic fixture has no KVM device'),{code:'ENOENT'});
+ return fixtureStat.call(this,file,...args);
+};`;
 
 test('setup parses supported options and rejects incomplete or unknown arguments', () => {
   assert.deepEqual(parseOptions(['--workspace', '/repo', '--id', 'demo', '--port', '8920', '--desktop', '--prepare-only']),
@@ -65,7 +73,7 @@ function fixture() {
   const args = ['--workspace', workspace, '--id', id, '--port', '18020', '--prepare-only'];
   function run(extraArgs = [], override = '') {
     const main = path.join(root, 'scripts/setup.mjs');
-    const program = `${override};const {main}=await import(${JSON.stringify('file://' + main)});await main(${JSON.stringify([...args, ...extraArgs])});`;
+    const program = `${absentKvmPrelude}\n${override};const {main}=await import(${JSON.stringify('file://' + main)});await main(${JSON.stringify([...args, ...extraArgs])});`;
     return spawnSync(process.execPath, ['--input-type=module', '-e', program], { cwd: root,
       env: { ...process.env, AGENTAU_LIMACTL: lima, AGENTAUS_API_KEY: 'SYNTHETIC_SETUP_KEY_NEVER_USED' },
       encoding: 'utf8', timeout: 15000, maxBuffer: 100000 });
@@ -170,6 +178,11 @@ test('doctor reports available desktop adapter modes without enabling desktop or
     assert.equal(report.desktopSupported, true);
     assert.equal(report.desktopEnabledByDefault, false);
     assert.deepEqual(report.desktopModes, process.platform === 'darwin' ? ['macos-native'] : ['linux-x11', 'windows-via-wsl2']);
+    if (process.platform === 'linux') {
+      assert.equal(report.virtualization.accelerator, 'tcg');
+      assert.equal(report.virtualization.kvmPresent, false);
+      assert.equal(report.virtualization.kvmAccessible, false);
+    } else assert.equal(report.virtualization, null);
     assert.equal(fs.existsSync(f.called), false);
     assert.equal(fs.existsSync(path.join(f.root, '.local')), false);
   } finally { f.close(); }
@@ -202,7 +215,7 @@ export function getDriverAttestation(profile) {
   const full = (extra = []) => {
     const main = path.join(f.root, 'scripts/setup.mjs');
     const args = f.args.filter(value => value !== '--prepare-only');
-    return spawnSync(process.execPath, ['--input-type=module', '-e', `${prefix};const {main}=await import(${JSON.stringify('file://' + main)});await main(${JSON.stringify([...args, ...extra])});`],
+    return spawnSync(process.execPath, ['--input-type=module', '-e', `${absentKvmPrelude}\n${prefix};const {main}=await import(${JSON.stringify('file://' + main)});await main(${JSON.stringify([...args, ...extra])});`],
       { cwd: f.root, env: { ...process.env, AGENTAU_LIMACTL: f.lima, AGENTAUS_API_KEY: 'SYNTHETIC_SETUP_KEY_NEVER_USED' }, encoding: 'utf8', timeout: 15000 });
   };
   return { ...f, home, events, prefix, full, setVM,

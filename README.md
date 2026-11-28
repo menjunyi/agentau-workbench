@@ -43,6 +43,28 @@ sudo apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qe
 
 For an ARM64 Linux host use `qemu-system-arm` and `qemu-efi-aarch64` instead of `qemu-system-x86` and `ovmf`. If `/dev/kvm` exists, your regular user must have read/write access to it. When doctor reports missing access, run `sudo usermod -aG kvm "$USER"`, sign out and back in (on WSL, close and reopen the Ubuntu terminal), and confirm `id` lists `kvm`. Run the workbench as your regular user.
 
+If you do not already have Node.js 22+, this installs the official Node 24 build in your Linux home:
+
+```sh
+NODE_VERSION=24.22.3
+case "$(uname -m)" in
+  x86_64) NODE_ARCH=x64 ;;
+  aarch64) NODE_ARCH=arm64 ;;
+  *) echo "Use an x86-64 or ARM64 host"; exit 1 ;;
+esac
+NODE_DOWNLOAD_DIR="$(mktemp -d)"
+cd "$NODE_DOWNLOAD_DIR"
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.gz"
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+sha256sum --ignore-missing --check SHASUMS256.txt
+mkdir -p "$HOME/.local/opt"
+tar --no-same-owner -xzf "node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.gz" -C "$HOME/.local/opt"
+export PATH="$HOME/.local/opt/node-v${NODE_VERSION}-linux-${NODE_ARCH}/bin:$HOME/.local/bin:$PATH"
+printf '\nexport PATH="$HOME/.local/opt/node-v%s-linux-%s/bin:$HOME/.local/bin:$PATH"\n' "$NODE_VERSION" "$NODE_ARCH" >> "$HOME/.profile"
+node --version
+npm --version
+```
+
 Install Lima using its [official Linux instructions](https://lima-vm.io/docs/installation/), or use this pinned release:
 
 ```sh
@@ -56,6 +78,7 @@ sha256sum --ignore-missing --check SHA256SUMS
 mkdir -p "$HOME/.local"
 tar --no-same-owner -xzf "lima-${LIMA_VERSION}-Linux-${LIMA_ARCH}.tar.gz" -C "$HOME/.local"
 export PATH="$HOME/.local/bin:$PATH"
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.profile"
 limactl --version
 ```
 
