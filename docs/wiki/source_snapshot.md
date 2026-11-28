@@ -78,14 +78,14 @@ This table describes the current campaign implementation. The historical platfor
 
 | Source | SHA-256 |
 | --- | --- |
-| [verified-campaign.mjs](../../verified-campaign.mjs) | `ccbe6cfae695883c974c431a2c2b01254f048e24f78eb5965568c040224b0a61` |
+| [verified-campaign.mjs](../../verified-campaign.mjs) | `1b532340e10a353dc1409299bf6d3f9af22944ff1b5fdbe6190f768241ffe65c` |
 | [little-fern-fixture.mjs](../../little-fern-fixture.mjs) | `024b295dcb9bd90ccc1a25b2dc197de0a9879fae8618b02ee2ee7de4647a89c8` |
 | [runtime.mjs](../../runtime.mjs) | `fe7f6edec7af39221e68e2af7dd995e3a713d4ff827baa338a60dd67814e3f1f` |
 | [server.mjs](../../server.mjs) | `84c100a165b489880c48766996b1db5f86e8bcdc71eee1b4b20b54ded4f6adb5` |
-| [public/app.js](../../public/app.js) | `2378eb497dabf3e37e909e2cd1a3b46e3a2634d1687934e0a3e8b0dae5c6be5b` |
-| [public/index.html](../../public/index.html) | `d2b37cd153d0109386ff825c2e4f7e7363bc1ffdbcae4d1e5ab648a7a416fea6` |
-| [public/style.css](../../public/style.css) | `3a69f9c411bbe76513f0a85df3c48e94d646fff4f31ab9c26f026aa444be155c` |
-| [tests/verified-campaign.test.mjs](../../tests/verified-campaign.test.mjs) | `1b5c8e0c5a499beab17c6c245c8e4730a11b4f6ab21b3dbd95919ee7c45d1406` |
+| [public/app.js](../../public/app.js) | `7833b92dd50d952a01cfc9e3647c683cbed669aaa1647ecb7d61e77ccc041acb` |
+| [public/index.html](../../public/index.html) | `9951958661910c49bbe50897d72b97910c5bdd2e0c96c5691c4eb5f90a628dd5` |
+| [public/style.css](../../public/style.css) | `93e2b84af100b4dbff355cf3178a036e1b28cf098eb154817b34835509ef7f91` |
+| [tests/verified-campaign.test.mjs](../../tests/verified-campaign.test.mjs) | `2c5746911e03315dd5523727f4c38dc1f3652ed56abc865d95af002efa96f246` |
 | [tests/runtime-integration-review.test.mjs](../../tests/runtime-integration-review.test.mjs) | `b82ed97cb906b016f82c3f6ef76339948f10487ba6047f1f6060e1379846fede` |
 
 ## Interactive launcher source fingerprints

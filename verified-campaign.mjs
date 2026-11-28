@@ -1,14 +1,46 @@
 import { createHash } from "node:crypto";
 import fixture from "./little-fern-fixture.mjs";
 
-const channels = ["instagram", "email", "poster"];
-const nodes = ["facts", "brief", ...channels, "bundle"];
+// Declare nodes in topological order so downstream invalidation is a single pass.
+const dependencies = {
+  facts: [],
+  brief: [],
+  instagram: ["facts", "brief"],
+  email: ["facts", "brief"],
+  poster: ["facts", "brief"],
+  bundle: ["instagram", "email", "poster"],
+};
+const nodes = Object.keys(dependencies);
+const channels = dependencies.bundle;
+
+function campaignPlan({ target = "all" }) {
+  const result = target === "all" ? "bundle" : target;
+  const required = new Set([result]);
+  for (const node of nodes.toReversed()) {
+    if (required.has(node)) for (const parent of dependencies[node]) required.add(parent);
+  }
+  const plannedChannels = channels.filter((node) => required.has(node));
+  return {
+    nodes: nodes.filter((node) => required.has(node)),
+    channels: plannedChannels,
+    result,
+    requestLimit: plannedChannels.length * 2,
+  };
+}
+
+function affectedNodes(roots) {
+  const affected = new Set(roots);
+  for (const node of nodes) {
+    if (dependencies[node].some((dependency) => affected.has(dependency))) affected.add(node);
+  }
+  return [...affected];
+}
 const detector = { type: "fieldnote-campaign", version: 1 };
 const fingerprint = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 export function campaignInput(body) {
   const { price = fixture.campaign.price, start = fixture.campaign.start,
-    end = fixture.campaign.end, inject = false, strategy = "local", task = "" } = body;
+    end = fixture.campaign.end, inject = false, strategy = "local", task = "", target = "all" } = body;
   const date = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
   if (typeof price !== "string" || (price && !/^AUD \d{1,6}\.\d{2}$/.test(price)))
@@ -16,8 +48,9 @@ export function campaignInput(body) {
   if ((start !== "" && !date(start)) || (end !== "" && !date(end)) || (end && start > end))
     throw Error("Enter valid campaign dates in order.");
   if (typeof inject !== "boolean" || !["local", "full"].includes(strategy)
+    || !["all", ...channels].includes(target)
     || typeof task !== "string" || task.length > 2000) throw Error("Invalid campaign options.");
-  return { price, start, end, inject, strategy, task: task.trim() };
+  return { price, start, end, inject, strategy, task: task.trim(), target };
 }
 
 export function createCampaign(input) {
@@ -42,6 +75,7 @@ function channelChecks(candidate, facts, brief) {
 
 export async function executeCampaign(run, { signal, generate, publish, configuration }) {
   const { input, records } = run;
+  const plan = campaignPlan(input);
   if (!run.localRepairs) {
     const legacyFailure = input.strategy === "local" && run.repairUsed
       ? run.history.findLast(({ verdict }) => verdict === "fail")
@@ -66,17 +100,21 @@ export async function executeCampaign(run, { signal, generate, publish, configur
     publish({ type: "reuse", node, artifact: prior.evidence.artifact });
     return true;
   }
-  function invalidate(affected) {
-    const invalidated = affected.filter((node) => records[node]);
+  function clearAffected(roots) {
+    const invalidated = affectedNodes(roots).filter((node) => records[node]);
     for (const node of invalidated) delete records[node];
+    return invalidated;
+  }
+  function invalidate(roots) {
+    const invalidated = clearAffected(roots);
     if (invalidated.length) publish({ type: "invalidate", nodes: invalidated });
   }
-  const key = (node, value, dependencies = []) => fingerprint({ node, detector, value,
-    dependencies: dependencies.map((id) => records[id].evidence.artifact) });
+  const key = (node, value) => fingerprint({ node, detector, value,
+    dependencies: dependencies[node].map((id) => records[id].evidence.artifact) });
   signal.throwIfAborted();
   const factsKey = key("facts", facts);
   if (!reuse("facts", factsKey)) {
-    invalidate(["facts", ...channels, "bundle"]);
+    invalidate(["facts"]);
     const missing = ["price", "start", "end"].filter((field) => !facts[field]);
     if (missing.length) {
       run.status = "needs_input";
@@ -87,17 +125,17 @@ export async function executeCampaign(run, { signal, generate, publish, configur
   }
   const briefKey = key("brief", brief);
   if (!reuse("brief", briefKey)) {
-    invalidate(["brief", ...channels, "bundle"]);
+    invalidate(["brief"]);
     publish({ type: "evidence", ...record("brief", briefKey, brief, []) });
   }
   while (true) {
     let failed = false;
-    for (const channel of channels) {
+    for (const channel of plan.channels) {
       signal.throwIfAborted();
-      const channelKey = key(channel, configuration, ["facts", "brief"]);
+      const channelKey = key(channel, configuration);
       if (reuse(channel, channelKey)) continue;
-      delete records.bundle;
-      if (run.requests >= 6) {
+      invalidate(affectedNodes([channel]).filter((node) => node !== channel));
+      if (run.requests >= plan.requestLimit) {
         run.status = "budget_exhausted";
         return;
       }
@@ -124,9 +162,7 @@ export async function executeCampaign(run, { signal, generate, publish, configur
         else {
           if (full) run.repairUsed = true;
           else run.localRepairs.push(channel);
-          const affected = full ? [...channels, "bundle"] : [channel, "bundle"];
-          invalidated = affected.filter((node) => records[node]);
-          for (const node of invalidated) delete records[node];
+          invalidated = clearAffected(full ? plan.channels : [channel]);
         }
       }
       publish({ type: "evidence", ...evidence, injected: inject, invalidated });
@@ -134,10 +170,12 @@ export async function executeCampaign(run, { signal, generate, publish, configur
       if (failed) break;
     }
     if (failed) continue;
-    const bundle = Object.fromEntries(channels.map((channel) => [channel,
+    const bundle = Object.fromEntries(plan.channels.map((channel) => [channel,
       records[channel].artifact.copy.trim() + "\n\n" + facts.price + " · " + facts.start + " to " + facts.end]));
     signal.throwIfAborted();
-    const evidence = record("bundle", key("bundle", null, channels), bundle, []);
+    const evidence = plan.result === "bundle"
+      ? record("bundle", key("bundle", null), bundle, [])
+      : records[plan.result].evidence;
     run.final = bundle;
     run.status = "verified";
     publish({ type: "verified", ...evidence });
@@ -148,7 +186,7 @@ export async function executeCampaign(run, { signal, generate, publish, configur
 const reviewCriteria = ["source_support", "channel_fit", "creative_distinction"];
 
 export function recordCampaignReview(run, { channel, artifact, input, criterion, verdict, note }) {
-  if (run?.status !== "verified" || !channels.includes(channel))
+  if (run?.status !== "verified" || !campaignPlan(run.input).channels.includes(channel))
     throw Error("Select a channel from a verified campaign.");
   const record = run.records[channel];
   if (!record || record.evidence.artifact !== artifact || record.evidence.input !== input
@@ -174,16 +212,20 @@ function currentReviews(run) {
 
 export function campaignView(run) {
   if (!run) return null;
+  const plan = campaignPlan(run.input);
   const bundleBlockedBy = run.status !== "running"
-    ? channels.filter((channel) => run.records[channel]?.evidence.verdict !== "pass")
+    ? plan.channels.filter((channel) => run.records[channel]?.evidence.verdict !== "pass")
     : [];
   return { input: run.input, status: run.status, requests: run.requests, tokens: run.tokens, final: run.final,
-    nodes: nodes.map((node) => ({
+    requestLimit: plan.requestLimit,
+    channels: plan.channels,
+    nodes: plan.nodes.map((node) => ({
       node,
+      dependencies: dependencies[node],
       evidence: run.records[node]?.evidence ?? null,
       ...(node === "bundle" && bundleBlockedBy.length ? { blockedBy: bundleBlockedBy } : {}),
     })),
-    reviews: currentReviews(run),
+    reviews: currentReviews(run).filter((review) => plan.channels.includes(review.channel)),
     reviewContext: { sources: fixture.sources, brief: run.records.brief?.artifact ?? null },
-    lastFailure: run.history.findLast(({ verdict }) => verdict !== "pass") ?? null };
+    lastFailure: run.history.findLast(({ node, verdict }) => plan.nodes.includes(node) && verdict !== "pass") ?? null };
 }

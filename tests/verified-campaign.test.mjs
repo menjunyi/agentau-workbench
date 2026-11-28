@@ -50,6 +50,13 @@ test("missing facts block dispatch and changing a shared fact invalidates all ch
   const changed = exercise(run);
   await changed.result;
   assert.deepEqual(changed.calls, ["instagram", "email", "poster"]);
+  assert.deepEqual(changed.events.find(({ type }) => type === "invalidate").nodes,
+    ["facts", "instagram", "email", "poster", "bundle"]);
+  const graph = Object.fromEntries(campaignView(run).nodes.map(({ node, dependencies }) => [node, dependencies]));
+  assert.deepEqual(graph, {
+    facts: [], brief: [], instagram: ["facts", "brief"], email: ["facts", "brief"],
+    poster: ["facts", "brief"], bundle: ["instagram", "email", "poster"],
+  });
   assert.notEqual(run.records.email.evidence.input, old);
   assert.match(run.final.email, /AUD 55\.00/);
 });
@@ -138,4 +145,32 @@ test("qualitative review is tied to both the draft and its source context", asyn
   assert.equal(campaignView(run).reviews.length, 0);
   assert.equal(run.reviews.length, 1);
   assert.throws(() => recordCampaignReview(run, review), /draft changed/);
+});
+
+test("a single deliverable selects only its required dependency path", async () => {
+  const run = createCampaign(campaignInput({ target: "instagram", inject: true }));
+  const execution = exercise(run);
+  await execution.result;
+  const view = campaignView(run);
+  assert.deepEqual(execution.calls, ["instagram"]);
+  assert.deepEqual(view.nodes.map(({ node }) => node), ["facts", "brief", "instagram"]);
+  assert.deepEqual(Object.keys(view.final), ["instagram"]);
+  assert.equal(view.status, "verified");
+  assert.equal(view.requestLimit, 2);
+  assert.throws(() => campaignInput({ target: "newsletter" }), /Invalid campaign options/);
+});
+
+test("expanding a verified single channel reuses its output under the same inputs", async () => {
+  const run = createCampaign(campaignInput({ target: "instagram" }));
+  await exercise(run).result;
+  const instagram = run.records.instagram.evidence.artifact;
+  run.input = campaignInput({});
+  run.status = "running";
+  run.requests = 0;
+  const expanded = exercise(run);
+  await expanded.result;
+  assert.deepEqual(expanded.calls, ["email", "poster"]);
+  assert.equal(run.records.instagram.evidence.artifact, instagram);
+  assert.equal(campaignView(run).requestLimit, 6);
+  assert.deepEqual(Object.keys(run.final), ["instagram", "email", "poster"]);
 });

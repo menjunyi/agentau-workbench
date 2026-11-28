@@ -351,6 +351,7 @@ function renderCampaign(running) {
     $("#campaign-start").value = run?.input.start ?? "2026-12-10";
     $("#campaign-end").value = run?.input.end ?? "2026-12-24";
     $("#campaign-task").value = run?.input.task ?? "";
+    $("#campaign-target").value = run?.input.target ?? "all";
     $("#campaign-strategy").value = run?.input.strategy ?? "local";
     $("#campaign-inject").checked = run?.input.inject ?? false;
   }
@@ -360,9 +361,17 @@ function renderCampaign(running) {
   $("#campaign-continue").disabled = disabled || !["stopped", "interrupted", "error"].includes(run?.status);
   $("#campaign-review").hidden = run?.status !== "verified";
   $("#campaign-review-save").disabled = disabled;
-  const reviewKey = JSON.stringify([selected, run?.nodes.find(({ node }) => node === "bundle")?.evidence?.input]);
+  const reviewKey = JSON.stringify([selected, run?.channels?.map((channel) =>
+    run.nodes.find(({ node }) => node === channel)?.evidence)]);
   if (reviewSession !== reviewKey) {
     reviewSession = reviewKey;
+    if (run?.channels) {
+      const channelSelect = $("#campaign-review-channel");
+      const previousChannel = channelSelect.value;
+      channelSelect.replaceChildren(...run.channels.map((channel) =>
+        new Option(channel[0].toUpperCase() + channel.slice(1), channel)));
+      if (run.channels.includes(previousChannel)) channelSelect.value = previousChannel;
+    }
     $("#campaign-review-note").value = "";
   }
   $("#campaign-review-context").textContent = run?.reviewContext
@@ -372,15 +381,33 @@ function renderCampaign(running) {
   const output = $("#campaign-output");
   output.replaceChildren();
   if (!run) return;
-  output.append(node("p", run.status.replaceAll("_", " ") + " · " + run.requests + " model attempts"
+  output.append(node("p", run.status.replaceAll("_", " ") + " · " + run.requests + " / " + run.requestLimit + " model attempts"
     + " · " + run.tokens.input + " input / " + run.tokens.output + " output tokens reported"));
-  const list = node("ul");
-  for (const { node: id, evidence, blockedBy } of run.nodes) {
-    list.append(node("li", id + " · " + (evidence
-      ? evidence.verdict + " · " + evidence.artifact.slice(0, 12)
-      : blockedBy?.length ? "blocked by " + blockedBy.join(", ") : "pending")));
+  const graph = node("div", undefined, "campaign-graph");
+  const levels = new Map();
+  const columns = [];
+  for (const { node: id, dependencies = [], evidence, blockedBy } of run.nodes) {
+    const level = Math.max(0, ...dependencies.map((parent) => levels.get(parent) + 1));
+    levels.set(id, level);
+    if (!columns[level]) columns[level] = node("ul", undefined, "campaign-graph-column");
+    const card = node("li", undefined, "campaign-graph-node");
+    const status = evidence?.verdict ?? (blockedBy?.length ? "blocked" : "pending");
+    card.dataset.status = status;
+    card.append(node("strong", id), node("span", status === "blocked"
+      ? "Blocked by " + blockedBy.join(", ")
+      : status + (evidence ? " · " + evidence.artifact.slice(0, 12) : "")));
+    if (dependencies.length) card.append(node("small", "Depends on " + dependencies.join(", ")));
+    columns[level].append(card);
   }
-  output.append(list);
+  for (const [index, column] of columns.entries()) {
+    if (index > 0) {
+      const arrow = node("span", "→", "campaign-graph-arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      graph.append(arrow);
+    }
+    graph.append(column);
+  }
+  output.append(graph);
   if (run.lastFailure) {
     const evidence = node("details");
     evidence.append(node("summary", "Latest failed or unresolved check"), node("pre", JSON.stringify(run.lastFailure, null, 2)));
@@ -403,6 +430,7 @@ async function submitCampaign(action) {
       end: $("#campaign-end").value,
       task: $("#campaign-task").value,
       strategy: $("#campaign-strategy").value,
+      target: $("#campaign-target").value,
       inject: $("#campaign-inject").checked,
     });
     await poll();

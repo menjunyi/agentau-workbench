@@ -157,13 +157,14 @@ shared with Fieldnote. Keep the controller on loopback. See the
 ## Verified campaign demo
 
 Open **Verified campaign · Little Fern Workshop** in a session. Start with the
-sample price and dates, enable **Inject a wrong poster price once**, and choose
+sample price and dates, select **All three channels**, enable **Inject a wrong poster price once**, and choose
 **Local repair**. The Workbench generates Instagram, email, and poster copy
-through Agentaus, then displays verification evidence and the final copy. Use
+through Agentaus, then displays their dependency graph, verification evidence, and the final copy. Use
 a new run with **Full rerun** for comparison. Local repair allows one repair
 per channel within the shared six-attempt limit. Apply a changed price to
 invalidate the three channels. Use **Human review** to record judgments about
-source support, channel fit or creative distinction for a specific draft. See the [campaign workflow and limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#verified-campaign-demo).
+source support, channel fit or creative distinction for a specific draft. Select a
+single deliverable to run only its dependency path. See the [campaign workflow and limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#verified-campaign-demo).
 
 ## Desktop control
 

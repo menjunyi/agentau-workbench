@@ -89,6 +89,23 @@ Interactive browser and live provider review were not exercised.
 Native Linux X11 prerequisites remain unavailable, as do native macOS and
 Windows checks on this host.
 
+### Explicit campaign dependency graph
+
+`npm run check` passed for 64 modules and `npm test` reported 93 passing,
+8 skipped and no failures. The regression checks verify the graph sent to
+the panel and the exact invalidation set after shared facts change. Live
+provider and interactive browser checks were not exercised. Native desktop
+platform limits listed above still apply.
+
+### Goal-based campaign planning
+
+`npm run check` passed for 64 modules and `npm test` reported 95 passing,
+8 skipped and no failures. The English regression cases verify that a
+single-channel plan calls only its target and that expanding the same
+campaign reuses the existing verified channel. Live provider and interactive
+browser checks remain unverified for this change. Native platform limits
+listed above still apply.
+
 ## Local Telegram–Fieldnote bridge
 
 - Harness `npm run check` passed for 64 JavaScript modules; `npm test`

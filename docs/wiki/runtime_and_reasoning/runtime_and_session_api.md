@@ -122,12 +122,24 @@ Workshop. Product and delivery details come from the [public Fieldnote Studio
 sample](https://menjunyi.github.io/fieldnote-studio/app.js). Campaign prices,
 dates, and creative constraints are local experiment data.
 
+The panel shows the task DAG in dependency order. Facts and the brief feed
+each channel, and all channels feed the bundle. The scheduler uses the same
+dependency declarations to bind evidence to upstream artifacts and invalidate
+affected downstream records. For example, a price change invalidates all
+channels and the bundle, while a local poster repair preserves its siblings.
+Use **Deliverables** to choose a single channel or all three. The plan contains
+the chosen result and its transitive prerequisites. A single channel has a
+two-attempt ceiling and does not need the multi-channel bundle. Expanding
+the target with **Apply changes** can reuse an already verified channel
+when its effective inputs match. The optional campaign request guides copy
+generation; the explicit deliverable selection controls scope.
+
 1. Start a new campaign with fault injection and **Local repair**. A passing
    Instagram and email can be reused after the first poster price fails.
 2. Start another campaign with **Full rerun** and the same inputs. On the first
    rejection this strategy regenerates all three channels once. Local repair
    allows one retry for each failed channel. Both strategies retain a shared
-   limit of six model attempts per input revision. Continuing a saved run
+   limit of six model attempts per input revision for the three-channel plan. Continuing a saved run
    preserves its consumed repair opportunities.
 3. Change the price and select **Apply changes**. The three channels depend on
    the shared facts and must be rechecked. Clearing a required field pauses
@@ -149,7 +161,8 @@ is published. A missing candidate field is recorded as an observed null.
 
 `POST /api/campaign` takes `sessionId` and action `start`, `revise`, or
 `continue`. Start and revise accept `price`, `start`, `end`, `task`, boolean
-`inject`, and strategy `local` or `full`. Continue uses the saved inputs.
+`inject`, strategy `local` or `full`, and target `all`, `instagram`, `email` or
+`poster`. Older runs default to `all`. Continue uses the saved inputs.
 `GET /api/state` returns the selected session's campaign as `campaign`, keyed
 by `campaignSessionId`. The run shares the session lock, private persistence,
 maintenance gate, and Stop with ordinary chat.
