@@ -10,6 +10,22 @@ export function requireSupportedHost(platform = process.platform) {
   return platform;
 }
 
+export function inspectLinuxKvm({ io = fs } = {}) {
+  try {
+    io.statSync('/dev/kvm');
+  } catch (error) {
+    if (error.code === 'ENOENT') return Object.freeze({ accelerator: 'tcg', kvmPresent: false,
+      kvmAccessible: false, warning: 'KVM is unavailable. QEMU will use slower software virtualization.' });
+    throw Error('Cannot inspect /dev/kvm. Check the device and your user access, then rerun npm run doctor.');
+  }
+  try {
+    io.accessSync('/dev/kvm', fs.constants.R_OK | fs.constants.W_OK);
+  } catch {
+    throw Error('KVM exists but your user cannot read and write /dev/kvm. Install QEMU, then run: sudo usermod -aG kvm "$USER". Sign out and back in to start a new login session, confirm id lists kvm, and rerun npm run doctor. Do not run setup as root.');
+  }
+  return Object.freeze({ accelerator: 'kvm', kvmPresent: true, kvmAccessible: true });
+}
+
 function executable(file, io) {
   if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
   try {

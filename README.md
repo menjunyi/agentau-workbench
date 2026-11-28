@@ -2,6 +2,8 @@
 
 A local Agentaus workbench that reads and changes a selected code repository, runs commands in a dedicated Linux VM, and keeps sessions and tool results on your computer. Optional desktop adapters provide screen observation and bounded mouse/keyboard actions.
 
+The browser is the control panel for software running on your computer. Keep the local controller running; Windows desktop actions also require the local Windows Python helper. The desktop target is the machine running that helper.
+
 Use your own Agentaus API key. No account, key, private project, session history or machine configuration is included in this repository.
 
 ## Platform support
@@ -38,10 +40,34 @@ On Ubuntu/Debian, install the host tools, then install Node.js 22+ using your pr
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qemu-utils curl ca-certificates
+sudo apt-get install -y git python3 openssh-client rsync lsof qemu-system-x86 qemu-utils ovmf curl ca-certificates
 ```
 
-For an ARM64 Linux host use `qemu-system-arm` instead of `qemu-system-x86`. Install Lima using its [official Linux instructions](https://lima-vm.io/docs/installation/), or use this pinned release:
+For an ARM64 Linux host use `qemu-system-arm` and `qemu-efi-aarch64` instead of `qemu-system-x86` and `ovmf`. If `/dev/kvm` exists, your regular user must have read/write access to it. When doctor reports missing access, run `sudo usermod -aG kvm "$USER"`, sign out and back in (on WSL, close and reopen the Ubuntu terminal), and confirm `id` lists `kvm`. Run the workbench as your regular user.
+
+If you do not already have Node.js 22+, this installs the official Node 24 build in your Linux home:
+
+```sh
+NODE_VERSION=24.22.3
+case "$(uname -m)" in
+  x86_64) NODE_ARCH=x64 ;;
+  aarch64) NODE_ARCH=arm64 ;;
+  *) echo "Use an x86-64 or ARM64 host"; exit 1 ;;
+esac
+NODE_DOWNLOAD_DIR="$(mktemp -d)"
+cd "$NODE_DOWNLOAD_DIR"
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.gz"
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+sha256sum --ignore-missing --check SHASUMS256.txt
+mkdir -p "$HOME/.local/opt"
+tar --no-same-owner -xzf "node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.gz" -C "$HOME/.local/opt"
+export PATH="$HOME/.local/opt/node-v${NODE_VERSION}-linux-${NODE_ARCH}/bin:$HOME/.local/bin:$PATH"
+printf '\nexport PATH="$HOME/.local/opt/node-v%s-linux-%s/bin:$HOME/.local/bin:$PATH"\n' "$NODE_VERSION" "$NODE_ARCH" >> "$HOME/.profile"
+node --version
+npm --version
+```
+
+Install Lima using its [official Linux instructions](https://lima-vm.io/docs/installation/), or use this pinned release:
 
 ```sh
 LIMA_VERSION=2.2.1
@@ -54,6 +80,7 @@ sha256sum --ignore-missing --check SHA256SUMS
 mkdir -p "$HOME/.local"
 tar --no-same-owner -xzf "lima-${LIMA_VERSION}-Linux-${LIMA_ARCH}.tar.gz" -C "$HOME/.local"
 export PATH="$HOME/.local/bin:$PATH"
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.profile"
 limactl --version
 ```
 
@@ -64,10 +91,17 @@ Keep that PATH addition in your shell configuration. Hardware virtualization mak
 In an administrator PowerShell terminal, install Ubuntu WSL2 if it is not already present:
 
 ```powershell
-wsl --install -d Ubuntu
+wsl --install -d Ubuntu-24.04 --web-download
 ```
 
-Restart if requested. Open the Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs the additional Windows helper setup described below.
+Restart if requested and finish Ubuntu's first-launch prompts to create your regular Linux user. In PowerShell, select and verify WSL2:
+
+```powershell
+wsl --set-default-version 2
+wsl --list --verbose
+```
+
+The installed distribution must show `VERSION 2`. If an existing distribution shows version 1, convert it with `wsl --set-version Ubuntu-24.04 2`, using its actual name from the list. Open its Ubuntu terminal, then follow the Linux prerequisite commands above. Clone this repository and your coding project **inside the WSL Linux home directory**, such as `~/code`; avoid `/mnt/c` for owner-only profile and state permissions. Windows desktop operation needs Windows Python with the `py` launcher and the additional [Windows helper setup](desktop/README.md#windows). The [Windows deployment acceptance](docs/wsl2-acceptance.md) records the completed Windows Server 2025 WSL2 route and its device limits.
 
 ## 2. Clone and check the installation
 
@@ -83,7 +117,7 @@ The JavaScript runtime uses Node built-ins; it does not need `npm install`. Doct
 
 ## 3. Select your repository and create its VM
 
-Clone or create the project you want the agent to work on, outside the workbench source directory:
+Clone or create the project you want the agent to work on, outside the workbench source directory. To include desktop control, install its [platform dependencies](desktop/README.md) and add `--desktop` to this first setup command:
 
 ```sh
 git clone YOUR_REPOSITORY_URL ../my-project

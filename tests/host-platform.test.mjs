@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveLima, resolveLsof, requireSupportedHost, hostExecutableProbe, observeHostExecutable } from '../host-platform.mjs';
+import { spawnSync } from 'node:child_process';
+import { resolveLima, resolveLsof, requireSupportedHost, inspectLinuxKvm, hostExecutableProbe, observeHostExecutable } from '../host-platform.mjs';
 import { profileFixture } from './fixtures/profile-fixture.mjs';
 
 function fixture() {
@@ -50,6 +51,74 @@ test('host gates accept POSIX macOS/Linux and direct Windows users to WSL2', () 
   assert.throws(() => requireSupportedHost('win32'), /Ubuntu WSL2/);
   assert.throws(() => resolveLima({ platform: 'win32' }), /Ubuntu WSL2/);
   assert.throws(() => hostExecutableProbe('freebsd'), /macOS or Linux/);
+});
+
+test('missing KVM allows software virtualization while an existing device requires current-user read/write access', () => {
+  const calls = [];
+  const missing = inspectLinuxKvm({ io: {
+    statSync(file) { assert.equal(file, '/dev/kvm'); throw Object.assign(Error('missing'), { code: 'ENOENT' }); },
+    accessSync() { throw Error('an absent device must not be opened'); },
+  } });
+  assert.equal(missing.accelerator, 'tcg');
+  assert.equal(missing.kvmPresent, false);
+  assert.match(missing.warning, /slower software virtualization/);
+  assert.deepEqual(inspectLinuxKvm({ io: {
+    statSync(file) { calls.push(['stat', file]); return {}; },
+    accessSync(file, mode) { calls.push(['access', file, mode]); },
+  } }), { accelerator: 'kvm', kvmPresent: true, kvmAccessible: true });
+  assert.deepEqual(calls, [['stat', '/dev/kvm'], ['access', '/dev/kvm', fs.constants.R_OK | fs.constants.W_OK]]);
+  assert.throws(() => inspectLinuxKvm({ io: { statSync() { return {}; }, accessSync() { throw Object.assign(Error('denied'), { code: 'EACCES' }); } } }),
+    /sudo usermod -aG kvm.*new login session.*Do not run setup as root/);
+  assert.throws(() => inspectLinuxKvm({ io: { statSync() { throw Object.assign(Error('denied'), { code: 'EACCES' }); } } }), /Cannot inspect \/dev\/kvm/);
+});
+
+test('native Linux KVM check observes the real current-user device permissions', { skip: process.platform !== 'linux' }, () => {
+  let device;
+  try { device = fs.statSync('/dev/kvm'); }
+  catch (error) { assert.equal(error.code, 'ENOENT'); }
+  if (!device) {
+    assert.equal(inspectLinuxKvm().accelerator, 'tcg');
+    return;
+  }
+  let accessible = true;
+  try { fs.accessSync('/dev/kvm', fs.constants.R_OK | fs.constants.W_OK); } catch { accessible = false; }
+  if (accessible) assert.equal(inspectLinuxKvm().accelerator, 'kvm');
+  else assert.throws(() => inspectLinuxKvm(), /cannot read and write \/dev\/kvm/);
+});
+
+test('doctor and full setup reject inaccessible KVM while prepare-only leaves the VM untouched', { skip: !['darwin', 'linux'].includes(process.platform) || process.getuid?.() === 0 }, async () => {
+  const f = await profileFixture();
+  try {
+    const prepareRoot = path.join(f.root, 'p');
+    fs.cpSync(f.engine, prepareRoot, { recursive: true });
+    fs.rmSync(path.join(prepareRoot, '.local'), { recursive: true });
+    const program = `import fs from 'node:fs';import childProcess from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';
+Object.defineProperty(process,'platform',{value:'linux'});
+const stat=fs.statSync,access=fs.accessSync;
+let kvmChecks=0;fs.statSync=function(file,...args){if(file==='/dev/kvm'){kvmChecks++;return {};}return stat.call(this,file,...args);};
+fs.accessSync=function(file,...args){if(file==='/dev/kvm')throw Object.assign(Error('fixture access denied'),{code:'EACCES'});return access.call(this,file,...args);};
+let launches=0;childProcess.execFileSync=()=>{launches++;throw Error('Fixture forbids a VM process');};syncBuiltinESMExports();
+const {main}=await import(${JSON.stringify(f.url('scripts/setup.mjs'))});
+const errors=[];
+for(const args of [['--doctor'],['--workspace',${JSON.stringify(f.workspace)},'--id','kvm-probe']]) {
+ try{await main(args);errors.push('Setup accepted inaccessible KVM');}catch(error){errors.push(error.message);}
+}
+const {main:prepare}=await import(${JSON.stringify(new URL('file://' + path.join(prepareRoot, 'scripts/setup.mjs')).href)});
+await prepare(['--workspace',${JSON.stringify(f.workspace)},'--id','kp','--prepare-only']);
+console.log(JSON.stringify({errors,launches,kvmChecks}));`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], { env: f.environment, encoding: 'utf8', timeout: 10000 });
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout.trim().split('\n').at(-1));
+    assert.equal(report.errors.length, 2);
+    for (const error of report.errors) assert.match(error, /cannot read and write \/dev\/kvm/);
+    assert.equal(report.launches, 0);
+    assert.equal(report.kvmChecks, 2);
+    assert.equal(fs.existsSync(path.join(f.engine, '.local/profiles')), false);
+    assert.equal(fs.existsSync(path.join(f.engine, '.local/selected-profile')), false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(prepareRoot, '.local/core-installation.json'))), { version: 1, mode: 'coding-only' });
+    assert.equal(fs.existsSync(path.join(prepareRoot, '.local/profiles/kp.json')), true);
+    assert.deepEqual(fs.readdirSync(f.workspace), []);
+  } finally { f.close(); }
 });
 
 test('lsof resolves its platform system location and fails closed when absent', () => {

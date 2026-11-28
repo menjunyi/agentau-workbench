@@ -10,4 +10,4 @@ Installation and operating guides generated with CodeWiki on 2026-11-28, then re
 - [Continuation and recovery](runtime_and_reasoning/context_continuation_and_recovery.md).
 - [Source snapshot](source_snapshot.md): source fingerprints and documentation scope.
 
-Start with the [deployment README](../../README.md). The [acceptance record](../acceptance.md) reports executed checks and remaining destination-machine limits. Read only relevant guides, compare their source snapshot with current code, and refresh changed behavior before relying on an older guide.
+Start with the [deployment README](../../README.md). The [acceptance record](../acceptance.md) reports executed checks and remaining destination-machine limits, including the [complete Windows WSL2 route](../wsl2-acceptance.md). Read only relevant guides, compare their source snapshot with current code, and refresh changed behavior before relying on an older guide.

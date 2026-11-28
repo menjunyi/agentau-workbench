@@ -14,9 +14,15 @@ Using the normal browser task form and a real Agentaus account, the workbench:
 
 The resulting source was independently read and its four tests rerun outside the agent session: all passed. Browser screenshots were inspected at widths 390, 768 and 1280 with no horizontal page overflow. A 180-second recording of actual browser screenshots was encoded and played back in the browser; playback advanced without a media error. Private recordings remain outside Git.
 
+## Real Windows WSL2 coding and desktop acceptance
+
+[Run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472), source `19d5f63ba16e1d13212bbc65aec725d3f079359c`, passed the full documented route on Windows Server 2025 x64: a fresh regular Ubuntu WSL2 user, dedicated Lima QEMU VM with KVM, private provider-key startup, normal browser code modification, eight passing VM tests, reopened code and reload persistence. An independent check inside the VM passed 26 additional behavior cases and matched the delivered host-source hash.
+
+With explicit session opt-in, the real provider completed native Windows typing and a button click through the WSL transport; exact native readback and browser reload checks passed. Four invalid image-analysis responses were rejected during seven observation attempts; three accepted analyses supported the two submitted actions. Controller, VM and WSL termination all returned exit code 0. The [detailed WSL2 record](wsl2-acceptance.md) lists scope, hashes and artifact paths; the [wsl2-environment artifact](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472/artifacts/15261916885) retains receipts, screenshots and the operation recording.
+
 ## Automated checks
 
-The repository's GitHub Actions workflow runs source, installation and desktop contract checks on supported runners. Its native desktop checks create a disposable neutral application and verify real screenshot capture, accessibility metadata, typed text and a button click. No model or API key is used by CI.
+The [regular source workflow](../.github/workflows/ci.yml) runs source, installation and desktop contract checks on supported runners. Its native desktop checks create a disposable neutral application and verify real screenshot capture, accessibility metadata, typed text and a button click. That workflow uses no model or API key. The separately triggered [full Windows WSL2 workflow](../.github/workflows/wsl2-acceptance.yml) uses a private provider key for real browser-submitted model tasks; its results are tracked in the [WSL2 acceptance record](wsl2-acceptance.md).
 
 [CI run 46135393056](https://github.com/menjunyi/agentau-workbench/actions/runs/46135393056), source commit `e0eb9b571d09aa0d62415b65c4d4342236a934ae`: all five jobs passed. The Linux and macOS jobs run the full 90-test Node suite and JavaScript syntax checks. The common portable helper passes 18 no-input contract checks. Windows also passes seven pure backend checks and its native fixture. Windows POSIX-only installer/permit tests are explicitly skipped on the native runner; they execute on Linux/macOS.
 
@@ -29,7 +35,7 @@ The native Linux job passed six checks: AT-SPI foreground identity, a real prima
 | macOS Apple Silicon coding | Real fresh VM provision, binding, provider requests, create/edit/check through the browser and reload persistence passed. |
 | macOS desktop | Existing signed-helper path retained. This portable release has not repeated full model-driven desktop acceptance on macOS. |
 | Linux X11 desktop | Native fixture passed in CI. Requires an unlocked graphical X11 session, AT-SPI and one monitor. Wayland is refused. |
-| Windows desktop | Native UI Automation/screenshot/input fixture passed in CI. Controller runs in Ubuntu WSL2 and calls Windows Python; the complete WSL2-to-Windows route still needs acceptance on a real destination machine. |
-| Intel Mac, Linux ARM64, full Windows WSL2 installation | Architecture-specific configuration and unit checks exist; no physical-device deployment result is asserted. |
+| Windows Server 2025 x64 through Ubuntu WSL2 | Fresh regular-user installation, dedicated VM, real-provider browser code edit, independent VM checks, native Windows desktop observation/type/click, reload persistence and cleanup passed in the full-route run. |
+| Physical Windows 11, Intel Mac and Linux ARM64 deployment | No destination-device deployment result is asserted. Architecture-specific configuration and source checks remain separate from executed hosted Windows acceptance. |
 
-Desktop fixture success verifies the native adapter, not model judgment or every application's accessibility support. The coding workbench remains local-only and is not a publicly hosted multi-user service.
+Native fixture success alone verifies the adapter. The full Windows route additionally exercised model image analysis and actions on one owned neutral application, with the rejected analysis attempts recorded above. Arbitrary application compatibility and multiple active monitors remain unverified; Wayland and locked/UAC secure desktops remain unsupported. The coding workbench remains local-only and is not a publicly hosted multi-user service.

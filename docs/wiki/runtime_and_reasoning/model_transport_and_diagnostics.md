@@ -18,7 +18,7 @@ Choose the installation mode before running setup:
 | --- | --- |
 | Coding-only | Setup default. Coding uses a dedicated Lima Linux VM; desktop capture/input is unavailable. |
 | macOS-native | `--desktop` on macOS builds or inspects the native helper and verifies its signature. Desktop use additionally requires OS permissions and per-session opt-in. |
-| Portable desktop (`portable-desktop`) | `--desktop` on Linux or Ubuntu WSL2 selects the Python adapter path. Linux requires X11. Windows desktop bridging calls the included `windows_backend.py` through Windows Python. Native Windows fixture checks passed; full WSL2 transport acceptance remains separate. |
+| Portable desktop (`portable-desktop`) | `--desktop` on Linux or Ubuntu WSL2 selects the Python adapter path. Linux requires X11. Windows desktop bridging calls the included `windows_backend.py` through Windows Python. Native fixture checks and the [complete Windows Server 2025 WSL2 route](../../wsl2-acceptance.md) have separate acceptance evidence. |
 
 Windows controller commands run inside Ubuntu WSL2; native PowerShell setup is rejected. Setup selects VZ on macOS and QEMU on Linux, including WSL2. All modes retain isolated Lima execution, with no unrestricted host-shell fallback. Desktop mode does not change the provider endpoint or supply an API key.
 
