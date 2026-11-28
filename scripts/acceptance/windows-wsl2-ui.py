@@ -162,10 +162,12 @@ class Browser:
         from selenium.webdriver.common.by import By
         from selenium.webdriver.common.keys import Keys
         from selenium.webdriver.support.ui import WebDriverWait, Select
+        from selenium.webdriver.support import expected_conditions
         from selenium.webdriver.common.action_chains import ActionChains
         from selenium.webdriver.common.actions.wheel_input import ScrollOrigin
         self.By, self.Keys, self.Select, self.ActionChains = By, Keys, Select, ActionChains
         self.ScrollOrigin = ScrollOrigin
+        self.conditions = expected_conditions
         options = webdriver.EdgeOptions()
         options.add_argument('--start-maximized')
         options.add_argument('--no-first-run')
@@ -287,7 +289,9 @@ class Browser:
             raise RuntimeError('Reload did not preserve the selected saved session')
 
     def file(self, name):
+        previous = self.wait.until(lambda _: self.driver.find_elements(self.By.CSS_SELECTOR, '#files button'))[0]
         self.element('refreshFiles').click()
+        self.wait.until(self.conditions.staleness_of(previous))
         def target(_):
             return next((element for element in self.driver.find_elements(self.By.CSS_SELECTOR, '#files button') if element.text == name), None)
         self.wait.until(target).click()
