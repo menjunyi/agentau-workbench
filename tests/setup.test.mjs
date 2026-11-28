@@ -223,6 +223,127 @@ export function getDriverAttestation(profile) {
     eventText: () => fs.existsSync(events) ? fs.readFileSync(events, 'utf8') : '' };
 }
 
+function firstInstallFixture(mode = 'complete') {
+  const f = resumeFixture(), commands = path.join(f.base, 'commands.jsonl');
+  const vmRecord = path.join(f.base, 'vm.json'), download = path.join(f.base, 'image-download');
+  const instance = 'agentau-' + f.id;
+  fs.copyFileSync(path.join(sourceRoot, 'project-startup.mjs'), path.join(f.root, 'project-startup.mjs'));
+  fs.writeFileSync(path.join(f.root, 'driver-attestation.mjs'), `import fs from 'node:fs';
+import {renderProjectProfile} from './project-profile.mjs';
+export function getDriverAttestation(profile) {
+ const vm=JSON.parse(fs.readFileSync(${JSON.stringify(vmRecord)}));
+ if(vm.name!==profile.runner.instance||vm.status!=='Running'||profile.paths.workspace!==${JSON.stringify(f.workspace)})throw Error('Synthetic VM marker mismatch');
+ fs.appendFileSync(${JSON.stringify(f.events)},'attest called\\n');
+ const project=renderProjectProfile(profile);
+ return {ownerAttested:true,dedicated:true,bindingSHA256:project.bindingSHA256,contractSHA256:project.driver.contractSHA256,
+  instance:profile.runner.instance,guestUID:501,guestHome:'/home/agentau',existing:false,evidenceSHA256:'a'.repeat(64)};
+}`);
+  fs.writeFileSync(f.lima, `#!${process.execPath}
+import fs from 'node:fs';
+const [command]=process.argv.slice(2),record=${JSON.stringify(vmRecord)},download=${JSON.stringify(download)};
+if(command==='list') {if(fs.existsSync(record))console.log(fs.readFileSync(record,'utf8'));}
+else if(command==='validate') {}
+else if(command==='create') {
+ fs.writeFileSync(record,JSON.stringify({name:${JSON.stringify(instance)},status:'Stopped',dir:${JSON.stringify(path.join(f.home, '.lima', instance))}}));
+ fs.writeFileSync(download,'partial image retained');
+ console.log('Downloading synthetic image: 35%');
+ console.error('Synthetic Lima progress remains visible');
+ if(${JSON.stringify(mode)}==='error') {console.error('Synthetic download failed: HTTP 503');process.exit(23);}
+ setTimeout(()=>{fs.writeFileSync(download,'image complete');console.log('Synthetic image download completed');},${mode === 'stall' ? 5000 : 300});
+} else if(command==='start') {
+ const vm=JSON.parse(fs.readFileSync(record));vm.status='Running';fs.writeFileSync(record,JSON.stringify(vm));
+} else process.exit(88);
+`, { mode: 0o700 });
+  const install = (extra = []) => {
+    const main = path.join(f.root, 'scripts/setup.mjs');
+    // Compress only the download deadline: the old two-minute allowance becomes
+    // 120 ms, while the real child emits progress and completes after 300 ms.
+    const scaledDeadline = `const cp=await import('node:child_process'),original=cp.default.execFileSync;
+cp.default.execFileSync=function(file,args,options) {
+ if(file===${JSON.stringify(f.lima)}) {
+  fs.appendFileSync(${JSON.stringify(commands)},JSON.stringify({args,timeout:options.timeout,stdio:options.stdio??'pipe'})+'\\n');
+  if(args[0]==='create')options={...options,timeout:${mode === 'stall' ? '1000' : 'Math.round(options.timeout/1000)'}};
+ }
+ return original.call(this,file,args,options);
+};
+const {syncBuiltinESMExports}=await import('node:module');syncBuiltinESMExports();`;
+    const args = [...f.args.filter(value => value !== '--prepare-only'), ...extra];
+    const program = `${absentKvmPrelude}\n${f.prefix};${scaledDeadline}
+const {main}=await import(${JSON.stringify('file://' + main)});
+try {await main(${JSON.stringify(args)});}catch(error){console.error(error.message);process.exitCode=1;}`;
+    return spawnSync(process.execPath, ['--input-type=module', '-e', program], {
+      cwd: f.root, env: { ...process.env, AGENTAU_LIMACTL: f.lima, AGENTAUS_API_KEY: 'SYNTHETIC_SETUP_KEY_NEVER_USED' },
+      encoding: 'utf8', timeout: 15000, maxBuffer: 100000,
+    });
+  };
+  return { ...f, install, vmRecord, download,
+    bindingFile: path.join(f.state, 'project-binding.json'),
+    commands: () => fs.readFileSync(commands, 'utf8').trim().split('\n').map(line => JSON.parse(line)) };
+}
+
+test('first setup lets a slow image creation finish, streams progress, then verifies real project binding', { skip: !posixUser }, () => {
+  const f = firstInstallFixture();
+  try {
+    const result = f.install(); requireSuccess(result);
+    assert.match(result.stdout, /Downloading synthetic image: 35%/);
+    assert.match(result.stdout, /Synthetic image download completed/);
+    assert.match(result.stderr, /Synthetic Lima progress remains visible/);
+    assert.doesNotMatch(result.stdout + result.stderr, /SYNTHETIC_SETUP_KEY_NEVER_USED/);
+    assert.equal(fs.readFileSync(f.download, 'utf8'), 'image complete');
+    const calls = f.commands();
+    assert.deepEqual(calls.map(call => call.args[0]), ['list', 'validate', 'create', 'start']);
+    assert.equal(calls.find(call => call.args[0] === 'create').stdio, 'inherit');
+    assert.equal(calls.find(call => call.args[0] === 'start').timeout, 1200000);
+    const binding = JSON.parse(fs.readFileSync(f.bindingFile));
+    assert.equal(binding.kind, 'state'); assert.equal(binding.profileID, f.id);
+    assert.equal(binding.workspace, f.workspace); assert.equal(binding.instance, 'agentau-' + f.id);
+    assert.equal(fs.statSync(f.bindingFile).mode & 0o777, 0o600);
+    assert.equal(f.eventText(), 'attest called\n');
+  } finally { f.close(); }
+});
+
+test('a real creation timeout preserves the partial VM and profile for explicit attested resume', { skip: !posixUser }, () => {
+  const f = firstInstallFixture('stall');
+  try {
+    let result = f.install();
+    assert.notEqual(result.status, 0); assert.equal(result.error, undefined);
+    assert.match(result.stdout, /Downloading synthetic image: 35%/);
+    assert.match(result.stderr, /exceeded 60 minutes/);
+    assert.match(result.stderr, /profile and any partial VM were preserved/);
+    assert.match(result.stderr, /limactl list --json/);
+    assert.ok(result.stderr.includes('limactl start --tty=false agentau-' + f.id));
+    assert.match(result.stderr, /same setup command with --resume/);
+    assert.match(result.stderr, /verify its project marker before binding/);
+    assert.deepEqual(f.commands().map(call => call.args[0]), ['list', 'validate', 'create']);
+    assert.equal(fs.readFileSync(f.download, 'utf8'), 'partial image retained');
+    const profile = fs.readFileSync(f.profileFile, 'utf8');
+    assert.equal(fs.statSync(f.profileFile).mode & 0o777, 0o600);
+    assert.equal(fs.existsSync(f.bindingFile), false); assert.equal(f.eventText(), '');
+    result = f.install(['--resume']); assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /own running VM/);
+    const started = spawnSync(f.lima, ['start', '--tty=false', 'agentau-' + f.id], { encoding: 'utf8' });
+    requireSuccess(started);
+    result = f.install(['--resume']); requireSuccess(result);
+    assert.equal(fs.readFileSync(f.profileFile, 'utf8'), profile);
+    assert.equal(fs.readFileSync(f.download, 'utf8'), 'partial image retained');
+    assert.equal(f.eventText(), 'attest called\nattest called\n');
+    assert.equal(JSON.parse(fs.readFileSync(f.bindingFile)).profileID, f.id);
+    assert.equal(f.commands().filter(call => call.args[0] === 'create').length, 1);
+  } finally { f.close(); }
+});
+
+test('a non-timeout Lima creation failure keeps its original visible diagnostic', { skip: !posixUser }, () => {
+  const f = firstInstallFixture('error');
+  try {
+    const result = f.install(); assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Synthetic download failed: HTTP 503/);
+    assert.doesNotMatch(result.stderr, /exceeded 60 minutes/);
+    assert.deepEqual(f.commands().map(call => call.args[0]), ['list', 'validate', 'create']);
+    assert.equal(fs.readFileSync(f.download, 'utf8'), 'partial image retained');
+    assert.equal(fs.existsSync(f.bindingFile), false);
+  } finally { f.close(); }
+});
+
 test('resume requires opt-in and matching running VM, and creates private startup directories before binding', { skip: !posixUser }, () => {
   const f = resumeFixture();
   try {

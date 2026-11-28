@@ -19,3 +19,13 @@ The requested deliverable is a shareable independent source repository and an ex
 The Windows deployment gate passed on a Windows Server 2025 x64 hosted machine in [run 46140373472](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472), source `19d5f63ba16e1d13212bbc65aec725d3f079359c`. The [wsl2-environment artifact](https://github.com/menjunyi/agentau-workbench/actions/runs/46140373472/artifacts/15261916885) contains `installation.json`, `ui/ui-result.json`, `held-out-vm-check.json`, `cleanup.json` and the operation recording under `ui/`. The [detailed acceptance record](wsl2-acceptance.md) preserves rejected image-analysis attempts and the remaining physical-device, platform and recovery limits.
 
 The implementation design and verification plan are in [portable release design](portable-release-design.md) and [implementation plan](portable-release-plan.md).
+
+## Feedback repairs, 2026-11-29
+
+The following repairs require their own evidence before acceptance:
+
+- First-time VM creation must allow slow preparation, retain live Lima output, and preserve an interrupted installation for explicit attested resume.
+- Desktop capture failures must show a bounded cause and recovery guidance without exposing arbitrary helper output or granting input authority.
+- A maximized window's invisible borders must not be confused with visible content outside the primary display. Actual Windows fixture evidence must establish the geometry behavior.
+- Direct literal typing identified from human instructions must use exact source text. A changed or unverified literal must not reach native input. Provider interpretation, generated text and other unsupported intent cases remain distinct from this check.
+- The full Windows browser flow must verify Chinese text against independent native readback, with normal session opt-in, reload persistence and cleanup.

@@ -336,7 +336,7 @@ def main():
               'configuredWSL': {'distribution': args.distribution, 'user': args.linux_user, 'checkout': args.checkout}}
     phase = 'start'
     nonce = uuid.uuid4().hex[:12]
-    desktop_text = 'AgentAU WSL2 acceptance ' + nonce
+    desktop_text = 'Harness 测试成功 ' + nonce
     try:
         recorder = Recording(args.evidence.resolve(), args.ffmpeg)
         recorder.start()
@@ -374,7 +374,7 @@ def main():
         desktop_task = (
             'Windows WSL2 desktop acceptance. I will bring a neutral Win32 fixture window to the foreground '
             'immediately after sending this task. Use computer_observe with actual AgentAU image analysis '
-            'to inspect that fixture. Type the exact text ' + json.dumps(desktop_text) +
+            'to inspect that fixture. Type the exact text ' + json.dumps(desktop_text, ensure_ascii=False) +
             ' into its initially focused empty edit field. Observe again, use the fresh observed '
             'target to click the button labeled Apply fixture, and observe once more to verify '
             'the typed text and changed window title. Report what you actually observe, then finish '

@@ -187,6 +187,7 @@ npm test
 - **Unsafe profile or path:** keep source/profile/state on your local user filesystem, not a world-writable directory or Windows drive mount.
 - **Native authorization socket path too long:** use a shorter project ID and a shorter user-local state path; inspect the generated profile before retrying.
 - **VM binding error:** use a fresh project ID for a new machine. Setup deliberately refuses copied state or a VM belonging to another project.
+- **VM creation timed out:** setup allows up to 60 minutes for first-time creation and shows Lima's progress. A timeout preserves the profile and any partial VM. Inspect `limactl list --json`; for your own partial VM, start its named instance, then rerun the same setup command with `--resume`. Its project marker must pass verification before binding.
 - **A first install stopped after VM provisioning:** if this is your own running VM and the profile is unchanged, rerun the same setup command with `--resume`. It verifies the VM's root-owned marker before binding; a mismatch is refused.
 - **Desktop unavailable:** check [desktop setup](docs/desktop.md). Headless Linux and a locked/disconnected Windows user session cannot provide ordinary interactive desktop control.
 - **AI request rejected:** confirm your own key and provider account access. Provider limits and model quality still apply.

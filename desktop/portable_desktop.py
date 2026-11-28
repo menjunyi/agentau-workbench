@@ -390,5 +390,9 @@ if __name__ == '__main__':
         result = main()
         print(json.dumps(result, ensure_ascii=True, separators=(',', ':')))
     except Exception as error:
-        print(json.dumps({'error': str(error)[:1000], 'submitted': False, 'verifiedOutcome': False, 'inputOutcomeUncertainOnTransportFailure': True}, separators=(',', ':')))
+        code = getattr(error, 'code', None)
+        known = {'foreground_window_outside_primary', 'foreground_window_changed', 'foreground_window_unavailable',
+                 'foreground_geometry_unavailable', 'desktop_locked'}
+        print(json.dumps({'error': str(error)[:1000], **({'errorCode': code} if code in known else {}),
+                          'submitted': False, 'verifiedOutcome': False, 'inputOutcomeUncertainOnTransportFailure': True}, separators=(',', ':')))
         sys.exit(1)

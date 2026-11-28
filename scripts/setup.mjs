@@ -15,6 +15,7 @@ import { getDriverAttestation } from '../driver-attestation.mjs';
 import { inspectCoreBundle, verifyCoreSignature } from '../core-installation.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const vmCreateTimeout = 60 * 60 * 1000;
 export function parseOptions(args) {
   const result = {};
   for (let i=0;i<args.length;i++) {
@@ -124,7 +125,13 @@ export async function main(args=process.argv.slice(2)) {
   if (!prior) {
     for (const value of [profile.ports.uiHost,profile.ports.gatewayHost,profile.ports.previewHost]) await freePort(value);
     run(['validate',configFile]);
-    run(['create','--name='+profile.runner.instance,'--tty=false',configFile],{stdio:'inherit',timeout:120000});
+    console.log('Creating dedicated VM '+profile.runner.instance+'. First-time preparation can take a while; allowing up to 60 minutes with Lima progress below.');
+    try {
+      run(['create','--name='+profile.runner.instance,'--tty=false',configFile],{stdio:'inherit',timeout:vmCreateTimeout});
+    } catch (error) {
+      if (error.code!=='ETIMEDOUT') throw error;
+      throw Error('Creating '+profile.runner.instance+' exceeded 60 minutes. The profile and any partial VM were preserved. Inspect it with limactl list --json. If it is your own partial VM from this setup, start it with limactl start --tty=false '+profile.runner.instance+', then rerun the same setup command with --resume. Setup will verify its project marker before binding.',{cause:error});
+    }
   }
   if (prior?.status!=='Running') run(['start','--tty=false',profile.runner.instance],{stdio:'inherit',timeout:1200000});
   resolveStartupProject({sourceRoot:root,environment:{AGENTAU_PROFILE:profileFile,AGENTAU_EXPECTED_PROFILE_SHA256:loaded.profileSHA256}});

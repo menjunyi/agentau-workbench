@@ -6,6 +6,12 @@ import platform
 import time
 
 
+class DesktopObservationError(RuntimeError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def key_sequence(chord):
     if not isinstance(chord, str) or not 0 < len(chord) <= 64:
         raise ValueError('Invalid bounded key chord')
@@ -53,6 +59,9 @@ class WindowsBackend:
         self.ctypes, self.types = ctypes, wintypes
         self.user = ctypes.WinDLL('user32', use_last_error=True)
         self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        self.dwm = ctypes.WinDLL('dwmapi', use_last_error=True)
+        self.dwm.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        self.dwm.DwmGetWindowAttribute.restype = ctypes.c_long
         self.user.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
         self.user.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
         self.user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -72,7 +81,7 @@ class WindowsBackend:
         self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         desktop = self.user.OpenInputDesktop(0, False, 0x0001)
         if not desktop:
-            raise RuntimeError('The interactive input desktop is unavailable or locked')
+            raise DesktopObservationError('desktop_locked', 'The interactive input desktop is unavailable or locked')
         self.user.CloseDesktop(desktop)
         comtypes.client.GetModule('UIAutomationCore.dll')
         from comtypes.gen.UIAutomationClient import CUIAutomation, IUIAutomation
@@ -138,18 +147,27 @@ class WindowsBackend:
     def _runtime_id(element):
         return tuple(int(value) for value in element.GetRuntimeId())
 
+    def _window_frame(self, hwnd):
+        rectangle = self.types.RECT()
+        # DWM reports visible physical pixels, excluding invisible resize borders.
+        status = self.dwm.DwmGetWindowAttribute(hwnd, 9, self.ctypes.byref(rectangle), self.ctypes.sizeof(rectangle))
+        if status != 0 or rectangle.right <= rectangle.left or rectangle.bottom <= rectangle.top:
+            raise DesktopObservationError('foreground_geometry_unavailable', 'The foreground window visible bounds are unavailable')
+        return {'x': int(rectangle.left), 'y': int(rectangle.top),
+                'width': int(rectangle.right - rectangle.left), 'height': int(rectangle.bottom - rectangle.top)}
+
     def snapshot(self):
         hwnd = self.user.GetForegroundWindow()
         if not hwnd:
-            raise RuntimeError('There is no foreground window')
+            raise DesktopObservationError('foreground_window_unavailable', 'There is no foreground window')
         pid = self.types.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, self.ctypes.byref(pid))
         start = self._process_start(pid.value)
         bounds = {'x': 0, 'y': 0, 'width': self.user.GetSystemMetrics(0), 'height': self.user.GetSystemMetrics(1)}
         window = self.automation.ElementFromHandle(hwnd)
-        window_frame = self._frame(window)
+        window_frame = self._window_frame(hwnd)
         if not _inside(window_frame, bounds):
-            raise RuntimeError('The foreground window must be fully on the primary display')
+            raise DesktopObservationError('foreground_window_outside_primary', 'The foreground window must be fully on the primary display')
         title = self.ctypes.create_unicode_buffer(513)
         self.user.GetWindowTextW(hwnd, title, len(title))
         try:
@@ -179,7 +197,7 @@ class WindowsBackend:
             runtime_id = self._runtime_id(element)
             if runtime_id in seen or element.CurrentProcessId != pid.value or element.CurrentIsOffscreen:
                 return
-            frame = self._frame(element)
+            frame = window_frame if runtime_id == window_id else self._frame(element)
             if not _inside(frame, window_frame) or not _inside(frame, bounds):
                 return
             protected = bool(element.CurrentIsPassword)
@@ -211,7 +229,7 @@ class WindowsBackend:
             except Exception:
                 pass
         if hwnd != self.user.GetForegroundWindow():
-            raise RuntimeError('The foreground window changed during observation')
+            raise DesktopObservationError('foreground_window_changed', 'The foreground window changed during observation')
         return {'display': {'id': 'windows-primary', 'primary': True, 'bounds': bounds},
                 'frontmost': {'pid': pid.value, 'startedAtMs': start, 'bundleID': 'win32:' + str(int(hwnd)),
                               'window': {'index': 0, 'role': 'AXWindow', 'label': title.value.replace('\0', ''), 'frame': window_frame}},
