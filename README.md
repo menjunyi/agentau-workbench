@@ -152,8 +152,10 @@ Open **Verified campaign · Little Fern Workshop** in a session. Start with the
 sample price and dates, enable **Inject a wrong poster price once**, and choose
 **Local repair**. The Workbench generates Instagram, email, and poster copy
 through Agentaus, then displays verification evidence and the final copy. Use
-a new run with **Full rerun** for comparison, or apply a changed price to
-invalidate the three channels. See the [campaign workflow and limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#verified-campaign-demo).
+a new run with **Full rerun** for comparison. Local repair allows one repair
+per channel within the shared six-attempt limit. Apply a changed price to
+invalidate the three channels. Use **Human review** to record judgments about
+source support, channel fit or creative distinction for a specific draft. See the [campaign workflow and limits](docs/wiki/runtime_and_reasoning/runtime_and_session_api.md#verified-campaign-demo).
 
 ## Desktop control
 

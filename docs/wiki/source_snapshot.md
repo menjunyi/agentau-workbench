@@ -78,14 +78,14 @@ This table describes the current campaign implementation. The historical platfor
 
 | Source | SHA-256 |
 | --- | --- |
-| [verified-campaign.mjs](../../verified-campaign.mjs) | `398a6a0651c67071044fe0698e6e81acc2b440164c1c485804ca2fb83c6c5b85` |
+| [verified-campaign.mjs](../../verified-campaign.mjs) | `ccbe6cfae695883c974c431a2c2b01254f048e24f78eb5965568c040224b0a61` |
 | [little-fern-fixture.mjs](../../little-fern-fixture.mjs) | `024b295dcb9bd90ccc1a25b2dc197de0a9879fae8618b02ee2ee7de4647a89c8` |
-| [runtime.mjs](../../runtime.mjs) | `650662b6dd1d28f31c3f4b9ea8df54ef99efcc278b4cd701116495f05deccd91` |
-| [server.mjs](../../server.mjs) | `ab5dbbff827a2f01f321117fbfb47845c8cc3114c0f4be66b350779640baa48d` |
-| [public/app.js](../../public/app.js) | `c48f91df84fcbe8cd87875f09e6e7af5b9e1be6297c3cb672c67b15a29f52b93` |
-| [public/index.html](../../public/index.html) | `48b4c9f214660ee3961245e5dace6590d1173fcac0032c677eef1c44aace507c` |
+| [runtime.mjs](../../runtime.mjs) | `fe7f6edec7af39221e68e2af7dd995e3a713d4ff827baa338a60dd67814e3f1f` |
+| [server.mjs](../../server.mjs) | `84c100a165b489880c48766996b1db5f86e8bcdc71eee1b4b20b54ded4f6adb5` |
+| [public/app.js](../../public/app.js) | `2378eb497dabf3e37e909e2cd1a3b46e3a2634d1687934e0a3e8b0dae5c6be5b` |
+| [public/index.html](../../public/index.html) | `d2b37cd153d0109386ff825c2e4f7e7363bc1ffdbcae4d1e5ab648a7a416fea6` |
 | [public/style.css](../../public/style.css) | `3a69f9c411bbe76513f0a85df3c48e94d646fff4f31ab9c26f026aa444be155c` |
-| [tests/verified-campaign.test.mjs](../../tests/verified-campaign.test.mjs) | `eda0bc0d616af6ea6bdafd224580f10afd1929889b8d6ec14f4acc5a05d2de58` |
+| [tests/verified-campaign.test.mjs](../../tests/verified-campaign.test.mjs) | `1b5c8e0c5a499beab17c6c245c8e4730a11b4f6ab21b3dbd95919ee7c45d1406` |
 | [tests/runtime-integration-review.test.mjs](../../tests/runtime-integration-review.test.mjs) | `b82ed97cb906b016f82c3f6ef76339948f10487ba6047f1f6060e1379846fede` |
 
 ## Interactive launcher source fingerprints

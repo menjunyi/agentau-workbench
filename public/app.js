@@ -1,5 +1,5 @@
 const $ = (s) => document.querySelector(s);
-let campaignFormKey = "", campaignPending = false;
+let campaignFormKey = "", campaignPending = false, reviewSession = "";
 let state,
   selected = initialSelection(),
   selectionIntent = 0,
@@ -358,6 +358,17 @@ function renderCampaign(running) {
   $("#campaign-run").disabled = disabled;
   $("#campaign-revise").disabled = disabled || !run;
   $("#campaign-continue").disabled = disabled || !["stopped", "interrupted", "error"].includes(run?.status);
+  $("#campaign-review").hidden = run?.status !== "verified";
+  $("#campaign-review-save").disabled = disabled;
+  const reviewKey = JSON.stringify([selected, run?.nodes.find(({ node }) => node === "bundle")?.evidence?.input]);
+  if (reviewSession !== reviewKey) {
+    reviewSession = reviewKey;
+    $("#campaign-review-note").value = "";
+  }
+  $("#campaign-review-context").textContent = run?.reviewContext
+    ? JSON.stringify(run.reviewContext, null, 2) : "";
+  $("#campaign-review-results").replaceChildren(...(run?.reviews || []).map((review) =>
+    node("li", [review.channel, review.criterion.replaceAll("_", " "), review.verdict.replaceAll("_", " "), review.note].join(" · "))));
   const output = $("#campaign-output");
   output.replaceChildren();
   if (!run) return;
@@ -402,6 +413,32 @@ async function submitCampaign(action) {
     render();
   }
 }
+
+$("#campaign-review-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (campaignPending || state.campaignSessionId !== selected) return;
+  const sessionId = selected;
+  const channel = $("#campaign-review-channel").value;
+  const evidence = state.campaign?.nodes.find(({ node }) => node === channel)?.evidence;
+  const note = $("#campaign-review-note").value;
+  campaignPending = true;
+  render();
+  try {
+    await api("/api/campaign/review", {
+      sessionId, channel, artifact: evidence?.artifact, input: evidence?.input, note,
+      criterion: $("#campaign-review-criterion").value,
+      verdict: $("#campaign-review-verdict").value,
+    });
+    if (selected === sessionId && $("#campaign-review-note").value === note)
+      $("#campaign-review-note").value = "";
+    await poll();
+  } catch (e) {
+    error(e);
+  } finally {
+    campaignPending = false;
+    render();
+  }
+};
 
 $("#campaign-form").onsubmit = (event) => {
   event.preventDefault();

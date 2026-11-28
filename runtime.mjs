@@ -13,7 +13,7 @@ import { serializeToolResult } from "./tool-result-delivery.mjs";
 import { createReadLedger, recoverReadLedger, observeReadCandidate, planSourceWorkingSet, attestSourceRequest, confirmSourceResponse } from "./source-working-set.mjs";
 import { createSourceFreshness } from "./source-freshness.mjs";
 import { withWorkspaceMutation } from "./workspace-mutations.mjs";
-import { campaignInput, createCampaign, executeCampaign } from "./verified-campaign.mjs";
+import { campaignInput, createCampaign, executeCampaign, recordCampaignReview } from "./verified-campaign.mjs";
 export const sessions = new Map();
 for (const name of fs.readdirSync(path.join(STATE, "sessions"))) {
   if (name.endsWith(".json")) {
@@ -308,6 +308,15 @@ export function stop(s) {
 export function activeSessionCount() {
   return controls.size;
 }
+export function reviewCampaign(s, body) {
+  if (controls.has(s.id)) throw Error("This session is already running");
+  const review = recordCampaignReview(s.campaign, {
+    ...body, note: typeof body.note === "string" ? redact(body.note) : body.note,
+  });
+  event(s, "campaign", { type: "human_review", ...review });
+  return review;
+}
+
 export function startCampaign(s, body) {
   if (controls.has(s.id)) throw Error("This session is already running");
   if (!["start", "continue", "revise"].includes(body.action)) throw Error("Invalid campaign action");
@@ -323,6 +332,7 @@ export function startCampaign(s, body) {
     run.requests = 0;
     run.tokens = { input: 0, output: 0 };
     run.repairUsed = false;
+    run.localRepairs = [];
     run.injected = false;
   }
   run.final = null;

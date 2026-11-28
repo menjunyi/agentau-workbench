@@ -47,6 +47,27 @@
             </div>
           </form>
           <div id="campaign-output" aria-live="polite"></div>
+          <details id="campaign-review" hidden>
+            <summary>Human review</summary>
+            <p>Record a judgment for the current draft. Choose Uncertain when the available evidence is insufficient.</p>
+            <details><summary>Source facts and creative brief</summary><pre id="campaign-review-context"></pre></details>
+            <form id="campaign-review-form">
+              <label>Channel <select id="campaign-review-channel">
+                <option value="instagram">Instagram</option><option value="email">Email</option><option value="poster">Poster</option>
+              </select></label>
+              <label>Criterion <select id="campaign-review-criterion">
+                <option value="source_support">Claims supported by source facts</option>
+                <option value="channel_fit">Language and format fit the channel</option>
+                <option value="creative_distinction">Creative approach differs from past campaign</option>
+              </select></label>
+              <label>Outcome <select id="campaign-review-verdict">
+                <option value="pass">Pass</option><option value="needs_revision">Needs revision</option><option value="uncertain">Uncertain</option>
+              </select></label>
+              <label>Reason or evidence <textarea id="campaign-review-note" maxlength="2000" required></textarea></label>
+              <button id="campaign-review-save">Save review</button>
+            </form>
+            <ul id="campaign-review-results" aria-live="polite"></ul>
+          </details>
         </details>
         <section class="context">
           <div><label>Workspace</label><span id="project" style="overflow-wrap:anywhere"></span><code id="workspace"></code></div>

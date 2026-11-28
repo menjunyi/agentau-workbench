@@ -23,6 +23,7 @@ import {
   createSession,
   start,
   startCampaign,
+  reviewCampaign,
   stop,
   view,
   save,
@@ -199,6 +200,10 @@ const handler = async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/api/session")
       return json(res, 200, view(createSession()));
+    if (req.method === "POST" && url.pathname === "/api/campaign/review") {
+      const b = await body(req);
+      return json(res, 200, { review: reviewCampaign(session(b.sessionId), b) });
+    }
     if (req.method === "POST" && url.pathname === "/api/campaign") {
       const b = await body(req);
       startCampaign(session(b.sessionId), b);

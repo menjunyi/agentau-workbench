@@ -68,3 +68,23 @@ unverified. The native platform limits above still apply.
 ### Interactive restart cleanup
 
 `npm run check` passed for 64 modules and `npm test` reported 90 passing, 8 skipped and no failures. The dedicated paused-process exercise was declined at the approval prompt and live WSL2 restart remains unverified. No new native desktop run was performed.
+
+### Per-channel local repair
+
+`npm run check` passed for 64 modules and `npm test` reported 92 passing,
+8 skipped and no failures. Scripted responses verified that independent email
+and poster failures each receive one repair, that Instagram is reused, and
+that a serialized interrupted run retains the consumed repair opportunity.
+Live Agentaus and controller restart were not exercised for this change.
+Native Linux X11 prerequisites remain unavailable. Native macOS and Windows
+were unavailable on this Linux host.
+
+### Qualitative review
+
+`npm run check` passed for 64 modules and `npm test` reported 93 passing,
+8 skipped and no failures. The new English test records an uncertain judgment,
+changes the input while retaining identical draft text, and verifies the old
+judgment is retained in history and rejected for the current version.
+Interactive browser and live provider review were not exercised.
+Native Linux X11 prerequisites remain unavailable, as do native macOS and
+Windows checks on this host.

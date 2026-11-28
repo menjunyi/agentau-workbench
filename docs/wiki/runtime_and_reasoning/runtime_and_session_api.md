@@ -125,8 +125,10 @@ dates, and creative constraints are local experiment data.
 1. Start a new campaign with fault injection and **Local repair**. A passing
    Instagram and email can be reused after the first poster price fails.
 2. Start another campaign with **Full rerun** and the same inputs. On the first
-   rejection this strategy regenerates all three channels. Both strategies
-   allow one recovery pass and at most six model attempts per input revision.
+   rejection this strategy regenerates all three channels once. Local repair
+   allows one retry for each failed channel. Both strategies retain a shared
+   limit of six model attempts per input revision. Continuing a saved run
+   preserves its consumed repair opportunities.
 3. Change the price and select **Apply changes**. The three channels depend on
    the shared facts and must be rechecked. Clearing a required field pauses
    before dispatch. Supply it and apply the changes to proceed.
@@ -151,6 +153,21 @@ is published. A missing candidate field is recorded as an observed null.
 `GET /api/state` returns the selected session's campaign as `campaign`, keyed
 by `campaignSessionId`. The run shares the session lock, private persistence,
 maintenance gate, and Stop with ordinary chat.
+
+### Qualitative review
+
+After automatic verification, open **Human review** and compare the draft
+against **Source facts and creative brief**. Select a channel and criterion,
+then record **Pass**, **Needs revision**, or **Uncertain** with a reason.
+For example, a shipping policy for Australia does not establish where the
+product was made. Creative distinction can remain uncertain when only a past
+phrase is available rather than the past campaign itself.
+
+`POST /api/campaign/review` saves the judgment for the selected session,
+channel, artifact fingerprint and input fingerprint. An identical draft with
+changed inputs requires fresh review. Current judgments appear in the panel;
+previous judgments remain in the session event history. Human review is
+advisory and does not change automated verification or trigger generation.
 
 ## Local HTTP interface
 

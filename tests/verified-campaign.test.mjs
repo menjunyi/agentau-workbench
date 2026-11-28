@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { campaignInput, campaignView, createCampaign, executeCampaign } from "../verified-campaign.mjs";
+import { campaignInput, campaignView, createCampaign, executeCampaign, recordCampaignReview } from "../verified-campaign.mjs";
 
 const draft = ({ facts }) => ({ copy: "Bring a little green to your balcony.", price: facts.price,
   start: facts.start, end: facts.end });
@@ -88,4 +88,54 @@ test("a full rerun with missing poster fields blocks the bundle after six attemp
   assert.equal(view.final, null);
   assert.deepEqual(view.nodes.find(({ node }) => node === "bundle").blockedBy, ["poster"]);
   assert.deepEqual(view.lastFailure.violations.map(({ observed }) => observed), [null, null, null]);
+});
+
+test("independent channels can each repair once within the shared request limit", async () => {
+  const run = createCampaign(campaignInput({ inject: true }));
+  let emailAttempts = 0;
+  const { calls, result } = exercise(run, (request) => {
+    if (request.channel === "email" && ++emailAttempts === 1)
+      return { ...draft(request), start: "2026-12-11" };
+    return draft(request);
+  });
+  await result;
+  assert.equal(run.status, "verified");
+  assert.deepEqual(calls, ["instagram", "email", "email", "poster", "poster"]);
+  assert.deepEqual(run.localRepairs, ["email", "poster"]);
+});
+
+test("resuming a stored run preserves the repair already assigned to a channel", async () => {
+  const run = createCampaign(campaignInput({}));
+  const controller = new AbortController();
+  let emailAttempts = 0;
+  const firstRun = exercise(run, (request) => {
+    if (request.channel !== "email") return draft(request);
+    if (++emailAttempts === 2) controller.abort();
+    return null;
+  }, controller.signal);
+  await assert.rejects(firstRun.result, { name: "AbortError" });
+  const restored = JSON.parse(JSON.stringify(run));
+  const resumed = exercise(restored, () => null);
+  await resumed.result;
+  assert.deepEqual(resumed.calls, ["email"]);
+  assert.equal(restored.status, "budget_exhausted");
+  assert.equal(restored.final, null);
+});
+
+test("qualitative review is tied to both the draft and its source context", async () => {
+  const run = createCampaign(campaignInput({}));
+  await exercise(run).result;
+  const evidence = run.records.poster.evidence;
+  const review = { channel: "poster", artifact: evidence.artifact, input: evidence.input,
+    criterion: "source_support", verdict: "uncertain", note: "The source does not establish where the planter was made." };
+  assert.equal(recordCampaignReview(run, review).verdict, "uncertain");
+  assert.equal(campaignView(run).reviews.length, 1);
+  run.input = campaignInput({ task: "Use a warmer tone." });
+  run.status = "running";
+  run.requests = 0;
+  await exercise(run).result;
+  assert.equal(run.records.poster.evidence.artifact, evidence.artifact);
+  assert.equal(campaignView(run).reviews.length, 0);
+  assert.equal(run.reviews.length, 1);
+  assert.throws(() => recordCampaignReview(run, review), /draft changed/);
 });

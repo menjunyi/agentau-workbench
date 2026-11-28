@@ -42,6 +42,12 @@ function channelChecks(candidate, facts, brief) {
 
 export async function executeCampaign(run, { signal, generate, publish, configuration }) {
   const { input, records } = run;
+  if (!run.localRepairs) {
+    const legacyFailure = input.strategy === "local" && run.repairUsed
+      ? run.history.findLast(({ verdict }) => verdict === "fail")
+      : null;
+    run.localRepairs = legacyFailure ? [legacyFailure.node] : [];
+  }
   const facts = { merchant: fixture.merchant, product: fixture.product, sources: fixture.sources,
     price: input.price, start: input.start, end: input.end };
   const brief = { ...fixture.brief, task: input.task };
@@ -52,7 +58,6 @@ export async function executeCampaign(run, { signal, generate, publish, configur
     records[node] = { artifact, evidence };
     run.history.push(evidence);
     return evidence;
-
   }
   function reuse(node, key) {
     const prior = records[node];
@@ -113,10 +118,13 @@ export async function executeCampaign(run, { signal, generate, publish, configur
       let invalidated = [];
       if (issues.length) {
         failed = true;
-        if (run.repairUsed) run.status = "budget_exhausted";
+        const full = input.strategy === "full";
+        const repairUsed = full ? run.repairUsed : run.localRepairs.includes(channel);
+        if (repairUsed) run.status = "budget_exhausted";
         else {
-          run.repairUsed = true;
-          const affected = input.strategy === "full" ? [...channels, "bundle"] : [channel, "bundle"];
+          if (full) run.repairUsed = true;
+          else run.localRepairs.push(channel);
+          const affected = full ? [...channels, "bundle"] : [channel, "bundle"];
           invalidated = affected.filter((node) => records[node]);
           for (const node of invalidated) delete records[node];
         }
@@ -137,6 +145,33 @@ export async function executeCampaign(run, { signal, generate, publish, configur
   }
 }
 
+const reviewCriteria = ["source_support", "channel_fit", "creative_distinction"];
+
+export function recordCampaignReview(run, { channel, artifact, input, criterion, verdict, note }) {
+  if (run?.status !== "verified" || !channels.includes(channel))
+    throw Error("Select a channel from a verified campaign.");
+  const record = run.records[channel];
+  if (!record || record.evidence.artifact !== artifact || record.evidence.input !== input
+    || fingerprint(record.artifact) !== artifact)
+    throw Error("The draft changed. Refresh and review the current version.");
+  if (!reviewCriteria.includes(criterion) || !["pass", "needs_revision", "uncertain"].includes(verdict)
+    || typeof note !== "string" || !note.trim() || note.length > 2000)
+    throw Error("Choose a review outcome and provide a reason of up to 2000 characters.");
+  const review = { channel, artifact, input, criterion, verdict, note: note.trim(), at: new Date().toISOString() };
+  (run.reviews ||= []).push(review);
+  return review;
+}
+
+function currentReviews(run) {
+  const current = new Map();
+  for (const review of run.reviews || []) {
+    const evidence = run.records[review.channel]?.evidence;
+    if (evidence?.artifact === review.artifact && evidence.input === review.input)
+      current.set(review.channel + ":" + review.criterion, review);
+  }
+  return [...current.values()];
+}
+
 export function campaignView(run) {
   if (!run) return null;
   const bundleBlockedBy = run.status !== "running"
@@ -148,5 +183,7 @@ export function campaignView(run) {
       evidence: run.records[node]?.evidence ?? null,
       ...(node === "bundle" && bundleBlockedBy.length ? { blockedBy: bundleBlockedBy } : {}),
     })),
+    reviews: currentReviews(run),
+    reviewContext: { sources: fixture.sources, brief: run.records.brief?.artifact ?? null },
     lastFailure: run.history.findLast(({ verdict }) => verdict !== "pass") ?? null };
 }
