@@ -1,0 +1,13 @@
+.local/
+.runtime/
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+docs/wiki/temp/
+docs/wiki/first_module_tree.json
+docs/wiki/module_tree.json

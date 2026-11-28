@@ -1,0 +1,46 @@
+{
+  "entries": [
+    {
+      "path": "/home/agentau/.bashrc",
+      "exists": true,
+      "uid": 501,
+      "mode": "0o644",
+      "nlink": 1,
+      "isRegularNotSymlink": true,
+      "sha256": "342099da4dd28c394d3f8782d90d7465cb2eaa611193f8f378d6918261cb9bb8",
+      "matchesEtcSkel": true
+    },
+    {
+      "path": "/home/agentau/.profile",
+      "exists": true,
+      "uid": 501,
+      "mode": "0o644",
+      "nlink": 1,
+      "isRegularNotSymlink": true,
+      "sha256": "28b4a453b68dde64f814e94bab14ee651f4f162e15dd9920490aa1d49f05d2a4",
+      "matchesEtcSkel": true
+    },
+    {
+      "path": "/home/agentau/.bash_profile",
+      "exists": false
+    },
+    {
+      "path": "/home/agentau/.bash_login",
+      "exists": false
+    },
+    {
+      "path": "/home/agentau/.ssh/rc",
+      "exists": false
+    },
+    {
+      "path": "/home/agentau/.ssh/environment",
+      "exists": false
+    },
+    {
+      "path": "/home/agentau/.pam_environment",
+      "exists": false
+    }
+  ],
+  "createdFromObservedAt": "2026-11-27T21:43:16.192808+00:00",
+  "appliesToDedicatedInstance": "agentau-only"
+}

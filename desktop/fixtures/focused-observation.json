@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "observationID": "86da272d-7e2b-42b2-85fb-e9c0b4b7a5e5",
+  "capturedAtUptimeMs": 1,
+  "display": {"id": "fixture-primary", "primary": true, "bounds": {"x": 0, "y": 0, "width": 1000, "height": 800}},
+  "frontmost": {"pid": 42, "startedAtMs": 1700000000000, "bundleID": "fixture:neutral", "window": {"index": 0, "role": "AXWindow", "label": "Neutral fixture", "frame": {"x": 100, "y": 100, "width": 640, "height": 480}}},
+  "targets": [{"id": "ax-fixture-focused", "role": "AXTextField", "subrole": null, "label": "Neutral input", "frame": {"x": 120, "y": 160, "width": 400, "height": 40}, "path": {"kind": "focused", "indices": []}, "enabled": true, "protected": false, "focused": true}],
+  "focusedTargetID": "ax-fixture-focused"
+}

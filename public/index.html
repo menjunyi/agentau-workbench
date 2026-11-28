@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AgentAU Workbench · Local workbench</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="/"
+          ><img src="/mark.svg" alt="AgentAU" /><span
+            >AgentAU<small>Local workbench</small></span
+          ></a
+        ><button id="new" class="secondary">New session</button>
+        <nav id="sessions" aria-label="Sessions"></nav>
+        <div class="aside-footer">
+          Build with models and local tools<br /><span>Agentaus only · Independent projects</span>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <h1 id="title">Project session</h1>
+            <p id="provider">Connecting to the local service…</p>
+          </div>
+          <span id="status" role="status">Loading</span>
+        </header>
+        <div id="activity" role="status"></div>
+        <section class="context">
+          <div><label>Workspace</label><span id="project" style="overflow-wrap:anywhere"></span><code id="workspace"></code></div>
+          <div><label>Read-only reference</label><code id="reference"></code></div>
+          <div><label>Project rules</label><span id="rules">None</span></div>
+          <div>
+            <label>Loaded skills</label><span id="loaded">None</span
+            ><select id="skill" aria-label="Load a skill">
+              <option value="">Load a skill…</option>
+            </select>
+          </div>
+        </section>
+        <section class="settings" aria-label="Session settings">
+          <label
+            >Output limit
+            <input
+              id="maxTokens"
+              type="number"
+              value="16384"
+              min="512"
+              max="32768" /></label
+          ><label
+            >Reasoning
+            <select id="effort">
+              <option>none</option>
+              <option>low</option>
+              <option>high</option>
+            </select></label
+          ><label
+            >Round limit
+            <input
+              id="maxSteps"
+              type="number"
+              value="80"
+              min="1"
+              max="200" /></label
+          ><label><input id="computer" type="checkbox" /> Desktop control</label
+          ><button id="permissions" class="quiet" type="button">Desktop permissions</button
+          ><span>Observation: required AgentAU image analysis and raw OS target geometry; acceptance pending</span
+          ><button id="compact" class="quiet">Compact context</button>
+        </section>
+        <div id="notice" role="status" hidden></div>
+        <div id="error" role="alert" hidden></div>
+        <button id="older" class="quiet" hidden>Load earlier events</button>
+        <section id="conversation" aria-live="polite"></section>
+        <form id="composer">
+          <label for="prompt">Describe your task to AgentAU</label
+          ><textarea
+            id="prompt"
+            placeholder="For example: read the requirements index, create a coverage checklist, and implement the first working module. Shift+Enter for a new line; Ctrl/⌘+Enter to send."
+            rows="3"
+          ></textarea>
+          <div class="compose-footer">
+            <span id="usage"></span>
+            <div>
+              <button type="button" id="stop" class="secondary">Stop</button
+              ><button id="send" type="submit">Send task</button>
+            </div>
+          </div>
+        </form>
+        <section class="artifacts">
+          <div>
+            <h2>Project files</h2>
+            <button id="refreshFiles" class="quiet">Refresh files</button>
+          </div>
+          <div id="files"></div>
+          <pre id="fileContent" hidden></pre>
+        </section>
+        <section class="process-section">
+          <h2>Background processes</h2>
+          <div id="processes">None</div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

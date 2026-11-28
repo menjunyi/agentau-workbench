@@ -1,0 +1,20 @@
+{
+  "name": "agentau-workbench",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 scripts/start.py",
+    "test": "node --test tests/*.test.mjs",
+    "test:vm": "AGENTAU_VM_TEST=1 node --test tests/vm-isolation-review.test.mjs",
+    "test:legacy-audit": "node --test tests/legacy-seatbelt-review.test.mjs",
+    "build:computer": "node scripts/build-computer.mjs",
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/setup.mjs --doctor",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "description": "Local Agentaus coding and desktop workbench with isolated project execution"
+}

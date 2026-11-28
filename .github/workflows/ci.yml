@@ -1,0 +1,115 @@
+name: Validate portable source
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    name: Source tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { execFileSync } from 'node:child_process';
+          function check(directory) {
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+              if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+              const file = path.join(directory, entry.name);
+              if (entry.isDirectory()) check(file);
+              else if (file.endsWith('.mjs')) execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+            }
+          }
+          check('.');
+          NODE
+      - name: Run source and isolated installation tests
+        run: npm test
+      - name: Check portable desktop contract
+        run: python3 desktop/portable_desktop.py selftest
+      - name: Check patch formatting
+        run: git diff --check
+
+  windows-helper-tests:
+    name: Windows helper contract
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check Windows desktop helper contract
+        run: python desktop/portable_desktop.py selftest
+      - name: Check setup rejects native Windows and renders POSIX targets
+        run: node --test tests/setup.test.mjs tests/portable-desktop.test.mjs
+
+  linux-desktop-smoke:
+    name: Linux X11 desktop fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install isolated desktop test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes python3-pyatspi python3-pil python3-mss xdotool dbus-x11 openbox python3-gi gir1.2-gtk-3.0 at-spi2-core xvfb
+      - name: Exercise the child-owned X11 fixture
+        shell: bash
+        run: |
+          mkdir -p artifacts/linux-desktop-smoke
+          dbus-run-session -- xvfb-run -a sh -c 'openbox >artifacts/linux-desktop-smoke/openbox.log 2>&1 & exec /usr/bin/python3 desktop/gui_smoke.py --run --evidence artifacts/linux-desktop-smoke' | tee artifacts/linux-desktop-smoke/stdout.json
+      - name: Retain native Linux evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-desktop-smoke
+          path: artifacts/linux-desktop-smoke/
+
+  windows-desktop-smoke:
+    name: Windows desktop fixture
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install Windows desktop dependencies
+        run: python -m pip install -r desktop/requirements.txt
+      - name: Check Windows backend contract
+        run: python tests/windows-backend.test.py
+      - name: Exercise the child-owned Windows fixture
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/windows-desktop-smoke | Out-Null
+          python desktop/windows_selftest.py | Tee-Object -FilePath artifacts/windows-desktop-smoke/stdout.json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows fixture execution failed.' }
+          $result = Get-Content artifacts/windows-desktop-smoke/stdout.json -Raw | ConvertFrom-Json
+          "Windows native desktop status: $($result.status)" | Add-Content $env:GITHUB_STEP_SUMMARY
+          if ($result.status -ne 'passed') { throw "Windows desktop is not accepted: $($result.status) - $($result.reason)" }
+      - name: Retain native Windows evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-smoke
+          path: artifacts/windows-desktop-smoke/
