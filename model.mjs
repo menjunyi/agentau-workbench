@@ -2,7 +2,15 @@ import { ENDPOINT, API_KEY, STATE, redact } from "./config.mjs";
 import { requestReceipt, recordModelFailure } from "./model-diagnostics.mjs";
 const contexts = new WeakMap();
 const finishValues = new Set(["stop", "length", "tool_calls", "content_filter", "function_call"]);
+const failureCategories = new Set(['http_error', 'non_json_response', 'missing_message', 'truncated_completion', 'empty_completion', 'malformed_tool_calls', 'unsupported_content_type', 'filtered_completion', 'invalid_completion']);
 const retained = "This response did not dispatch a new local tool action. Earlier saved tool results are retained.";
+export class ModelResponseError extends Error {
+  constructor(message, category) {
+    super(message);
+    this.name = 'ModelResponseError';
+    this.modelFailureCategory = failureCategories.has(category) ? category : 'invalid_completion';
+  }
+}
 function diagnostic(data, category, fallback = {}) {
   let context = data && typeof data === "object" ? contexts.get(data) : null;
   if (!context) { context = { ...fallback }; if (data && typeof data === "object") contexts.set(data, context); }
@@ -12,7 +20,7 @@ function diagnostic(data, category, fallback = {}) {
 }
 function failure(message, data, category, context) {
   const saved = diagnostic(data, category, context);
-  return Error(message + (saved ? ` Diagnostic ${saved.id} saved privately.` : ""));
+  return new ModelResponseError(message + (saved ? ` Diagnostic ${saved.id} saved privately.` : ""), category);
 }
 function validation(message, category) { const error = new Error(message); error.category = category; return error; }
 export async function completion(

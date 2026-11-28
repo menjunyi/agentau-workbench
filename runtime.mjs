@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { setImmediate as yieldToController } from "node:timers/promises";
 import { STATE, WORKSPACE, PORT, PROJECT, atomic, redact } from "./config.mjs";
 import { projectTaskGuidance } from "./project-guidance.mjs";
-import { completion, validateMessage } from "./model.mjs";
+import { completion, validateMessage, ModelResponseError } from "./model.mjs";
 import { extractHumanContracts, planCompaction, finishCompaction } from "./compaction-context.mjs";
 import { validateCall, reconcilePending } from "./recovery.mjs";
 import { buildContinuationRecords } from "./continuation-records.mjs";
@@ -333,7 +333,7 @@ export function start(s, message) {
 }
 async function run(s, ctl) {
   try {
-    for (let step = 0, nudges = 0; step < s.settings.maxSteps; step++) {
+    for (let step = 0, nudges = 0, emptyRetries = 0; step < s.settings.maxSteps; step++) {
       if (ctl.signal.aborted) return;
       const size = JSON.stringify(s.messages).length;
       if (
@@ -366,12 +366,32 @@ async function run(s, ctl) {
         effort: s.settings.effort,
       });
       s.lastPromptTokens = r.usage?.input_tokens || r.usage?.prompt_tokens || 0;
+      let msg, validationError;
+      try { msg = validateMessage(r); } catch (error) { validationError = error; }
       let confirmedSource;
-      try { if(sourceRequest.preparedProof) confirmedSource = confirmSourceResponse(s.readLedger, sourceRequest.preparedProof, r); }
+      try { if(!validationError && !ctl.signal.aborted && sourceRequest.preparedProof) confirmedSource = confirmSourceResponse(s.readLedger, sourceRequest.preparedProof, r); }
       catch { s.sourceCacheHealth = { available: false, reason: "source_response_confirmation_unavailable" }; }
       usage(s, r, confirmedSource ? sourceEventReceipt(s, confirmedSource, sourceRequest.budget) : null);
       stopIfAborted(ctl.signal);
-      const msg = validateMessage(r);
+      if (validationError) {
+        const choice = r.choices?.[0], message = choice?.message;
+        if (validationError instanceof ModelResponseError && validationError.modelFailureCategory === 'empty_completion'
+          && Array.isArray(r.choices) && r.choices.length === 1 && choice.finish_reason === 'stop'
+          && message?.role === 'assistant' && !message.content?.trim()
+          && (message.tool_calls == null || Array.isArray(message.tool_calls) && message.tool_calls.length === 0)
+          && message.function_call == null && message.refusal == null
+          && emptyRetries === 0 && step + 1 < s.settings.maxSteps) {
+          emptyRetries++;
+          event(s, 'status', {
+            message: 'Agentaus returned an empty response. Retrying once within the current turn budget; saved tool results are retained.',
+            reason: 'empty_completion', attempt: emptyRetries, nextStep: step + 2,
+          });
+          await yieldToController();
+          stopIfAborted(ctl.signal);
+          continue;
+        }
+        throw validationError;
+      }
       if (r.choices[0].finish_reason === "length" && msg.tool_calls?.length)
         throw Error(
           "Agentaus truncated a tool call. No tool was executed. Continue with a smaller change.",
