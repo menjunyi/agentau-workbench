@@ -61,6 +61,6 @@ export async function readOwnedPreview(lease, { project, fetchImpl = fetch, conf
   }
   return { observedAt: new Date().toISOString(), previewURL: project.preview.url, bindingSHA256: project.bindingSHA256, driverContractSHA256: project.driver.contractSHA256, ownedListener: true,
     jobID: lease.id, ownershipCheckedBeforeAndAfter: true, hostForwardOwnershipCheckedBeforeAndAfter: true,
-    hostForwardIdentitySHA256: transportFingerprint, pages,
+    hostForwardIdentitySHA256: transportFingerprint, previewIdentitySHA256: fingerprint, pages,
     capability: "Fixed unauthenticated GET only; host tunnel and guest listener checks bracket each request. Checks are not an atomic port reservation; no browser cookies, custom URLs, headers, redirects or response bodies are exposed" };
 }

@@ -1,0 +1,17 @@
+{
+  "snapshot_at": "2026-11-28T04:10:23.112986+11:00",
+  "purpose": "Independent review snapshot; rerun checks after later source changes.",
+  "files": {
+    "scripts/vm-agentau.yaml": "8d88fbb4849d22cccb32a29504ae6af490629569b5fce0a75eaa2a00c3f7bc0a",
+    "tests/legacy-seatbelt-review.test.mjs": "1d60bb9d1668e1e6346bcd66356782efcc982b32262881a9198a6f604b798f18",
+    "tests/active-security-review.test.mjs": "9f86a847a3b76a99f61ccf1b013848b9da4478923bfb94d91bd1a42f6c0cfae0",
+    "tests/recovery-review.test.mjs": "4a909a77891b005ff18a234572917dc640eb557954c62d0f1bdbfbfd5fb9a672",
+    "tests/runtime-integration-review.test.mjs": "62103ff21b370c322bfe20953a00d61ccb91774d6e555024e0c9bfc32de22f9a",
+    "tests/vm-isolation-review.test.mjs": "42e1a4756cf0ca5f42c73ac27899cf78162e4e0e5ee2e58bd0f25b02d4a25d08",
+    "config.mjs": "492ec160cd3da8d43251773824892d955734c61a015e3ec43bbf7319dc01c11e",
+    "runtime.mjs": "97be1886743c7e6d3ddd8983e15275a3b4e32bd9d4739e234945911c6f983f06",
+    "recovery.mjs": "bbae23b8127e6186d77e885d2c763756d5f913728992a6f2a7a9ea7919c18ff8",
+    "tools.mjs": "03dbd1e232a0a3d572eeccac40a7918d1c4df8ab0744153733be7f534b326dcb",
+    "lima-runner.mjs": "c3558475148c504c549ed561fdc191081f5920c630cda1a156dc0617d3efb5d2"
+  }
+}

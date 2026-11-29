@@ -32,16 +32,25 @@ import {
 } from "./runtime.mjs";
 import {
   INPUTS,
-  listSkills,
+  skillDiscoverySnapshot,
+  readSkillForSettings,
+  readFileForUI,
   processList,
   invalidateComputerSession,
   requestComputerPermissions,
+  isolatedBrowserState,
+  isolatedBrowserMaintenanceReady,
+  closeIsolatedBrowser,
 } from "./tools.mjs";
 import { VM_PREVIEW_PORT, VM_DATA } from "./lima-runner.mjs";
 import { permissionWindowState } from "./permissions.mjs";
 import { sessionSummaries, eventPage } from "./event-pages.mjs";
+import { projectNotesSetting, projectNotesState } from "./project-notes.mjs";
+import { shellSetting, shellState } from "./shell-capability.mjs";
+import { TRANSCRIPTION_PATH, relayTranscription } from "./audio-transcriptions.mjs";
 let permissionRequest = null;
 let gatewayRequests = 0;
+let transcriptionRequests = 0;
 let maintenance = false;
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -87,12 +96,13 @@ const handler = async (req, res) => {
     if (
       isGateway &&
       req.url !== "/api/gateway/chat/completions" &&
+      req.url !== TRANSCRIPTION_PATH &&
       req.url !== "/healthz"
     )
       return json(res, 403, {
-        error: "Gateway exposes only Agentaus completions",
+        error: "Gateway exposes only Agentaus chat completions and audio transcriptions",
       });
-    if (!isGateway && req.url === "/api/gateway/chat/completions")
+    if (!isGateway && ["/api/gateway/chat/completions", TRANSCRIPTION_PATH].includes(req.url))
       return json(res, 404, { error: "Use the dedicated project gateway" });
     const origin = req.headers.origin;
     if (
@@ -120,6 +130,7 @@ const handler = async (req, res) => {
       });
     if (req.method === "GET" && url.pathname === "/api/state") {
       if (!sessions.size) createSession();
+      const skillDiscovery = skillDiscoverySnapshot();
       const paged = url.searchParams.get("events") === "paged";
       const requestedId = url.searchParams.get("sessionId") || sessions.keys().next().value;
       const numeric = (name) => url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined;
@@ -133,13 +144,15 @@ const handler = async (req, res) => {
         connected: Boolean(API_KEY),
         workspace: WORKSPACE,
         reference: PROJECT.controller.referenceIndex,
-        skills: listSkills(),
+        skills: skillDiscovery.items,
+        discovery: { skills: { status: skillDiscovery.status, reason: skillDiscovery.reason, cached: skillDiscovery.cached, capturedAt: skillDiscovery.capturedAt, cacheAgeMs: skillDiscovery.cacheAgeMs, pending: skillDiscovery.pending } },
         sessions: paged ? sessionSummaries(sessions) : [...sessions.values()].map(view),
         ...(paged ? { eventPage: eventPage(sessions, requestedId, {
           limit: numeric("limit"), after: numeric("after"), before: numeric("before"),
         }) } : {}),
         processes: processList(),
         permissionWindow: permissionWindowState(),
+        isolatedBrowser: isolatedBrowserState(),
         gatewayRequests,
         activeSessions: activeSessionCount(),
         maintenance,
@@ -154,25 +167,9 @@ const handler = async (req, res) => {
       });
     }
     if (req.method === "GET" && url.pathname === "/api/files") {
-      const p = within(url.searchParams.get("path") || ".");
-      if (fs.statSync(p).isDirectory())
-        return json(res, 200, {
-          path: p,
-          files: fs
-            .readdirSync(p, { withFileTypes: true })
-            .filter(
-              (e) => ![".npm-cache", "node_modules", ".git"].includes(e.name),
-            )
-            .map((e) => ({
-              name: e.name,
-              type: e.isDirectory() ? "directory" : "file",
-            })),
-        });
-      return json(res, 200, {
-        path: p,
-        content: fs.readFileSync(p, "utf8").slice(0, 100000),
-      });
+      return json(res, 200, await readFileForUI(url.searchParams.get("path") || "."));
     }
+
     if (req.method === "POST" && url.pathname === "/api/maintenance") {
       const b = await body(req);
       if (b.enabled === true) {
@@ -183,7 +180,8 @@ const handler = async (req, res) => {
           gatewayRequests ||
           activeSessionCount() ||
           permissionRequest ||
-          permissionWindowState().open
+          permissionWindowState().open ||
+          !isolatedBrowserMaintenanceReady()
         )
           throw Error(
             "Wait for all tasks, AI requests and permission windows to finish",
@@ -217,6 +215,11 @@ const handler = async (req, res) => {
       if (b.computerEnabled === true && !DESKTOP_AVAILABLE) return json(res, 409, { error: DESKTOP_UNAVAILABLE_REASON });
       if (["running", "waiting", "tool", "compacting"].includes(s.status))
         throw Error("Stop the session before changing settings");
+      const selectedSkill = b.skill ? await readSkillForSettings(b.skill) : null;
+      if (b.skill && (session(b.sessionId) !== s || ["running", "waiting", "tool", "compacting"].includes(s.status) || maintenance))
+        throw Error("The session changed or maintenance began while loading the skill; settings were not applied");
+      const notesSetting = projectNotesSetting(b);
+      const shellPatch = shellSetting(b);
       if (b.maxTokens !== undefined)
         s.settings.maxTokens = Math.min(
           32768,
@@ -236,13 +239,17 @@ const handler = async (req, res) => {
         s.computerEnabled = b.computerEnabled === true;
         if (!s.computerEnabled) invalidateComputerSession(s.id, "stop");
       }
+      if (b.browserEnabled !== undefined) {
+        if (typeof b.browserEnabled !== "boolean") throw Error("An explicit browser opt-in boolean is required");
+        if (!b.browserEnabled && s.browserEnabled === true) await closeIsolatedBrowser(s.id);
+        s.browserEnabled = b.browserEnabled;
+      }
+      Object.assign(s, notesSetting, shellPatch);
       if (b.skill) {
-        const sk = listSkills().find((x) => x.name === b.skill);
-        if (!sk) throw Error("Skill not found");
         s.loadedSkills = [...new Set([...s.loadedSkills, b.skill])];
         s.messages.push({
           role: "user",
-          content: `Use this selected skill as working guidance:\n${fs.readFileSync(sk.path, "utf8")}`,
+          content: `Use this selected skill as working guidance:\n${selectedSkill.content}`,
         });
         event(s, "skill", { name: b.skill });
       }
@@ -250,8 +257,16 @@ const handler = async (req, res) => {
       event(s, "settings", {
         ...s.settings,
         computerEnabled: s.computerEnabled,
+        browserEnabled: s.browserEnabled === true,
+        projectNotes: projectNotesState(s),
+        shell: shellState(s),
       });
       return json(res, 200, view(s));
+    }
+    if (req.method === "POST" && url.pathname === "/api/browser/close") {
+      const b = await body(req), s = session(b.sessionId);
+      const result = await closeIsolatedBrowser(s.id);
+      event(s, "browser_closed", result); return json(res, 200, result);
     }
     if (req.method === "POST" && url.pathname === "/api/computer/permissions") {
       if (!DESKTOP_AVAILABLE) return json(res, 409, { error: DESKTOP_UNAVAILABLE_REASON });
@@ -289,6 +304,31 @@ const handler = async (req, res) => {
       await startCompact(s);
       save(s);
       return json(res, 200, { compacted: true });
+    }
+    if (req.method === "POST" && url.pathname === TRANSCRIPTION_PATH) {
+      if (!isGateway || req.url !== TRANSCRIPTION_PATH)
+        return json(res, 404, { error: "Use the exact dedicated project transcription gateway route" });
+      if (req.headers.authorization !== `Bearer ${GATEWAY_TOKEN}`)
+        return json(res, 401, { error: "Project gateway token required" });
+      if (transcriptionRequests)
+        return json(res, 429, { error: "One transcription is already active for this controller; no audio was dispatched for this request" });
+      transcriptionRequests += 1;
+      gatewayRequests += 1;
+      trackedGateway = true;
+      try {
+        return await relayTranscription(req, res, {
+          apiKey: API_KEY,
+          redact,
+          isMaintenance: () => maintenance,
+          audit: (receipt) => fs.appendFileSync(
+            path.join(STATE, "gateway-audit.jsonl"),
+            JSON.stringify({ time: new Date().toISOString(), ...receipt }) + "\n",
+            { mode: 0o600 },
+          ),
+        });
+      } finally {
+        transcriptionRequests -= 1;
+      }
     }
     if (
       req.method === "POST" &&
@@ -389,7 +429,7 @@ const handler = async (req, res) => {
     });
     fs.createReadStream(file).pipe(res);
   } catch (e) {
-    json(res, 400, { error: redact(e.message) });
+    json(res, e.discovery ? 503 : 400, { error: redact(e.message), ...(e.discovery ? { discovery: e.discovery } : {}) });
   } finally {
     if (trackedGateway) gatewayRequests -= 1;
   }

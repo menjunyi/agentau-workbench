@@ -14,7 +14,7 @@ function session(id) {
     status: "idle",
     error: "",
     events: [],
-    settings: { maxTokens: 16384, maxSteps: 80, effort: "medium" },
+    settings: { maxTokens: 16384, maxSteps: 80, effort: "none" },
     computerEnabled: false,
     loadedSkills: [],
     projectRules: [],
@@ -27,12 +27,17 @@ async function fixture() {
   const location = {pathname:"/", search:"", hash:""};
   let mutations = 0;
   class Element {
-    constructor() {
+    constructor(tagName = "div") {
+      this.tagName = tagName.toUpperCase();
       this.dataset = {};
+      this.attributes = new Map();
+      this.eventListeners = new Map();
+      this.parentElement = null;
       this.scrollTop = 0;
       this.scrollHeight = 100;
       this.clientHeight = 100;
       this.children = [];
+      this.className = "";
       this.style = new Proxy({}, { set: (o, k, v) => { mutations++; o[k] = v; return true; } });
       for (const key of ["value", "disabled", "textContent", "hidden", "checked"]) {
         let value = key === "value" || key === "textContent" ? "" : false;
@@ -42,11 +47,93 @@ async function fixture() {
         });
       }
     }
-    append(...children) { mutations++; this.children.push(...children); }
-    prepend(...children) { mutations++; this.children.unshift(...children); }
-    replaceChildren(...children) { mutations++; this.children = children; }
+    get id() { return this.attributes.get("id") || ""; }
+    set id(value) {
+      if (this.id) elements.delete("#" + this.id);
+      this.attributes.set("id", String(value));
+      if (this.id) elements.set("#" + this.id, this);
+      mutations++;
+    }
+    setAttribute(name, value) {
+      if (name === "id") this.id = value;
+      else {
+        this.attributes.set(name, String(value));
+        if (name === "class") this.className = String(value);
+        mutations++;
+      }
+    }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    insert(index, children) {
+      for (const child of children) {
+        if (child.parentElement) {
+          const siblings = child.parentElement.children;
+          const previous = siblings.indexOf(child);
+          siblings.splice(previous, 1);
+          if (child.parentElement === this && previous < index) index--;
+        }
+        child.parentElement = this;
+        this.children.splice(index++, 0, child);
+      }
+      mutations++;
+    }
+    append(...children) { this.insert(this.children.length, children); }
+    prepend(...children) { this.insert(0, children); }
+    before(...children) {
+      if (this.parentElement) this.parentElement.insert(this.parentElement.children.indexOf(this), children);
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentElement = null;
+      this.children = [];
+      this.append(...children);
+    }
+    addEventListener(type, callback, options) {
+      const registered = this.eventListeners.get(type) || [];
+      registered.push({ callback, options });
+      this.eventListeners.set(type, registered);
+    }
+    dispatchEvent(event) {
+      for (const { callback } of this.eventListeners.get(event.type) || []) callback.call(this, event);
+      this["on" + event.type]?.call(this, event);
+      return !event.defaultPrevented;
+    }
+    isRendered() {
+      for (let el = this; el; el = el.parentElement)
+        if (el.hidden || el.style.display === "none" || el.className.split(/\s+/).includes("usage")) return false;
+      return true;
+    }
+    get offsetTop() {
+      const siblings = this.parentElement?.children || [];
+      return siblings.slice(0, siblings.indexOf(this)).filter(el => el.isRendered()).length * 100;
+    }
+    getClientRects() {
+      return this.isRendered() ? [{ top: this.offsetTop, bottom: this.offsetTop + 100, height: 100 }] : [];
+    }
+    getBoundingClientRect() { return this.getClientRects()[0] || { top: 0, bottom: 0, height: 0 }; }
+    scrollIntoView() {
+      if (this.parentElement) this.parentElement.scrollTop = this.offsetTop;
+    }
     focus() { context.document.activeElement = this; }
     requestSubmit() { return elements.get("#composer").onsubmit({ preventDefault() {} }); }
+  }
+  const root = new Element("main"), header = new Element("header");
+  root.append(header);
+  const markup = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  for (const [, tag, id] of markup.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\bid="([^"]+)"/g)) {
+    const el = new Element(tag);
+    el.id = id;
+    root.append(el);
+  }
+  function querySelector(selector) {
+    const matches = el => selector.startsWith("#") ? el.id === selector.slice(1) : el.tagName.toLowerCase() === selector;
+    function find(el) {
+      for (const child of el.children) {
+        if (matches(child)) return child;
+        const nested = find(child);
+        if (nested) return nested;
+      }
+      return null;
+    }
+    return find(root);
   }
   const state = {
     sessions: [session("one")],
@@ -61,11 +148,8 @@ async function fixture() {
     crypto: webcrypto,
     URLSearchParams,
     document: {
-      querySelector: (id) => {
-        if (!elements.has(id)) elements.set(id, new Element());
-        return elements.get(id);
-      },
-      createElement: () => new Element(),
+      querySelector,
+      createElement: (tag) => new Element(tag),
       activeElement: null,
     },
     window: { location,
@@ -77,7 +161,7 @@ async function fixture() {
       setItem: (key, value) => storage.set(key, String(value)),
       removeItem: (key) => storage.delete(key),
     },
-    Option: function (text, value) { const e = new Element(); e.textContent = text; e.value = value; return e; },
+    Option: function (text, value) { const e = new Element("option"); e.textContent = text; e.value = value; return e; },
     setInterval: () => 1,
     fetch: async (url, options) => {
       let body;

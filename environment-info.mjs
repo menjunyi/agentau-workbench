@@ -31,7 +31,16 @@ export function describeEnvironment(raw, options) {
     runner: "dedicated_linux_vm_no_host_fallback", bindingSHA256: project.bindingSHA256, driverContractSHA256: project.driver.contractSHA256,
     shell: { cwd: workspace, home: "/home/agentau", uid: 501, platform: "Linux", architecture: safeString(raw.architecture), release: safeString(raw.release), workspaceWritable: raw.workspaceWritable === true },
     isolationPolicy: { sudo: "disabled_by_provisioning", externalNetwork: "blocked_by_provisioning", evidence: "configured_boundary_not_retested_by_this_inventory_probe", foreground: project.driver.enforcement.foreground, background: project.driver.enforcement.background, signal: "separate_per_job_Landlock_scope", temporaryHTTP: "Use isolated data and a temporary pathname Unix socket, with fixed application Host/Origin as required. Temporary TCP ports are blocked. Use preview_status for owned live health/root GET status.", ipcLimitation: "Pathname Unix IPC proxies are not fully isolated by Landlock ABI8" },
-    fileTools: { workspace, readOnlyInputs: inputs, inputsAccess: "file_tools_only_not_a_guest_mount" },
+    fileTools: {
+      workspace, readOnlyInputs: inputs, inputsAccess: "file_tools_only_not_a_guest_mount",
+      workspaceAccess: { location: "HOST FILE TOOLS AND GUEST SHELL", hostPath: workspace, guestPath: project.driver.guestWorkspace, codeSynchronized: true },
+      referenceAccess: {
+        configured: inputs !== null, location: "HOST/TOOL-ONLY", root: inputs, index: project.controller.referenceIndex,
+        readOnly: true, guestMounted: false, guestShellAccessible: false,
+        readTools: ["read_file", "read_lines"], searchTool: { name: "search_files", scope: "requirements" },
+        guidance: inputs === null ? "No owner reference package is configured. Do not invent a reference path." : "Use read_file/read_lines with the configured reference path. Use search_files with scope=requirements to find owner inputs. Do not use guest shell ls or cd for reference paths; they are not mounted in the VM.",
+      },
+    },
     aiGateway: {
       baseURLEnvironmentVariable: "AGENTAUS_BASE_URL",
       baseURL: project.guestEnvironmentWithoutToken.AGENTAUS_BASE_URL,
@@ -50,7 +59,7 @@ export function describeEnvironment(raw, options) {
       loading: { tool: "load_skill", name: "exact returned name", receipt: "session.loadedSkills" },
       creationGuidance: "Create <name>/SKILL.md under the preferred .agents/skills directory, then call list_skills and load_skill with the returned project/<name>. The .claude/skills directory uses claude/<name>. Workspace skills/ is not discovered; built-in core skills are read-only.",
     },
-    runtimeData: { directory: runtimeData, authority: "guest_persistent_not_code_synced" },
+    runtimeData: { directory: runtimeData, authority: "guest_persistent_not_code_synced", location: "GUEST-ONLY", guestPath: runtimeData, hostFileToolPath: null },
     codeSync: { hostWorkspace: workspace, guestWorkspace: workspace, beforeShell: true, afterShell: true, binaryFiles: true, excluded: project.driver.codeSync.excludes, guidance: "Generate export/fixture binaries in a foreground shell call under the workspace and wait for its successful completion before selecting the identical host path. Background writes after the call returns are not continuously synchronized. Runtime databases never synchronize to the host." },
     commands: Object.fromEntries(COMMANDS.map((name) => { const p = approvedExecutable(raw.commands?.[name]); return [name, { discoverable: !!p, path: p }]; })),
     pythonModules: Object.fromEntries(PYTHON_MODULES.map((name) => [name, { discoverable: raw.pythonModules?.[name] === true, note: "Discovery only; not an import or document-compatibility test" }])),

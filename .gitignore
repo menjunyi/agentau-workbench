@@ -1,12 +1,15 @@
+# Private owner state and runtime outputs.
 .local/
 .runtime/
+.agentau/
+.npm-cache/
 .env
 .env.*
 !.env.example
 node_modules/
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 *.log
 .DS_Store
 docs/wiki/temp/

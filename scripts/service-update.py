@@ -2,9 +2,11 @@
 """Inspect or explicitly update one installed profile; never update native identity."""
 import argparse
 import ctypes
+from decimal import Decimal, InvalidOperation
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import plistlib
@@ -140,12 +142,102 @@ def verify_sources(root, manifest):
             raise RuntimeError('A release source differs from its pinned manifest')
 
 
-def verify_source_only(old, new):
+def source_root(value):
+    if not isinstance(value, (str, Path)):
+        raise RuntimeError('Source-only policy requires explicit old and new source roots')
+    root = Path(value)
+    try:
+        info = root.lstat()
+        if not root.is_absolute() or '..' in root.parts or root.resolve(strict=True) != root or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise RuntimeError('Source-only policy requires canonical owner source directories')
+    except OSError:
+        raise RuntimeError('Source-only policy requires available source roots') from None
+    return root
+
+
+def packaging_body(root, manifest, name):
+    expected = manifest['files'].get(name)
+    if not isinstance(expected, str) or not HEX.fullmatch(expected):
+        raise RuntimeError('A packaging input must be present and pinned in its source manifest')
+    try:
+        body = read(root / name)
+    except OSError:
+        raise RuntimeError('A pinned packaging input is unavailable') from None
+    if digest(body) != expected:
+        raise RuntimeError('A packaging input differs from its source manifest')
+    return body
+
+
+def unique_package_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise RuntimeError('Duplicate package keys are not permitted')
+        result[key] = value
+    return result
+
+
+def package_number(value, constructor):
+    number = constructor(value)
+    try:
+        finite = math.isfinite(float(number))
+    except OverflowError:
+        finite = False
+    if not finite:
+        raise RuntimeError('Nonfinite package numbers are not permitted')
+    return number
+
+
+def package_object(body):
+    if len(body) > 65536:
+        raise RuntimeError('A package policy input exceeds 64 KiB')
+    def reject_constant(value):
+        raise RuntimeError('Non-JSON package constants are not permitted')
+    try:
+        value = json.loads(body.decode('utf-8'), object_pairs_hook=unique_package_object, parse_int=lambda value: package_number(value, int), parse_float=lambda value: package_number(value, Decimal), parse_constant=reject_constant)
+    except (ValueError, InvalidOperation):
+        raise RuntimeError('A package policy input must be valid UTF-8 JSON') from None
+    if type(value) is not dict or type(value.get('scripts')) is not dict or type(value['scripts'].get('test')) is not str:
+        raise RuntimeError('A package policy input requires an object with a test script')
+    return value
+
+
+def same_package_value(left, right):
+    if type(left) is not type(right):
+        return False
+    if type(left) is dict:
+        return left.keys() == right.keys() and all(same_package_value(left[key], right[key]) for key in left)
+    if type(left) is list:
+        return len(left) == len(right) and all(same_package_value(a, b) for a, b in zip(left, right))
+    return left == right
+
+
+def verify_test_packaging(old, new, old_root, new_root):
+    before = package_object(packaging_body(old_root, old, 'package.json'))
+    after = package_object(packaging_body(new_root, new, 'package.json'))
+    if after['scripts']['test'] != 'node scripts/test.mjs':
+        raise RuntimeError('Only the literal offline test runner command is permitted')
+    before = {**before, 'scripts': {key: value for key, value in before['scripts'].items() if key != 'test'}}
+    after = {**after, 'scripts': {key: value for key, value in after['scripts'].items() if key != 'test'}}
+    if not same_package_value(before, after):
+        raise RuntimeError('Test packaging cannot change other package fields, scripts, hooks or dependencies')
+    packaging_body(new_root, new, 'scripts/test.mjs')
+    if 'scripts/test.mjs' in old['files']:
+        packaging_body(old_root, old, 'scripts/test.mjs')
+
+
+def verify_source_only(old, new, old_root, new_root):
     if normalized_dependencies(old['dependencies']) != normalized_dependencies(new['dependencies']):
         raise RuntimeError('Source-only update cannot change dependencies, native identity or credentials')
+    old_root = source_root(old_root); new_root = source_root(new_root)
     names = set(old['files']) | set(new['files'])
-    for name in names:
-        if old['files'].get(name) == new['files'].get(name): continue
+    changed = {name for name in names if old['files'].get(name) != new['files'].get(name)}
+    test_packaging = {'package.json', 'scripts/test.mjs'}
+    if changed & test_packaging:
+        verify_test_packaging(old, new, old_root, new_root)
+    for name in changed:
+        if name in test_packaging:
+            continue
         allowed = name.startswith(('public/', 'skills/')) or name.endswith('.mjs') and '/' not in name or name in UPDATE_SCRIPTS
         if name in PROTECTED or not allowed:
             raise RuntimeError('Source-only update cannot change the driver, bootstrap, native or project contract: ' + name)
@@ -197,7 +289,7 @@ def configure(profile, stage, expectation, recovery_directory=None):
     for key in ('profileID', 'profileSHA256', 'bindingSHA256', 'coreInstallationSHA256', 'activationFile'):
         if old_plan[key] != plan[key]: raise RuntimeError('The selected profile contract changed')
     verify_sources(old_root, old_manifest); verify_sources(ROOT, new_manifest)
-    verify_source_only(old_manifest, new_manifest)
+    verify_source_only(old_manifest, new_manifest, old_root, ROOT)
     if new_manifest['dependencies'].get('coreInstallation') != service.CORE_INSTALLATION or expected['process']['executable'] != old_manifest['dependencies']['node']['executable']:
         raise RuntimeError('The unchanged dependency vector differs from its installed authority')
     installed = Path(plan['installedPlist'])
