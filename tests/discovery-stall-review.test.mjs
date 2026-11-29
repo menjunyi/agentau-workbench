@@ -176,3 +176,36 @@ test('actual full app polling with only cache age changed preserves picker eleme
   f.state.discovery.skills.cacheAgeMs=6000;await f.poll();
   assert.equal(f.mutations(),before);assert.equal(picker.children[0],button);assert.equal(f.focused(),button);
 });
+
+
+test('main-thread stall after a fast worker reply is not reported as a discovery timeout', async t => {
+  const f=fixture(t),c=createDiscoveryCoordinator(f.config,{timeoutMs:200,log:()=>{}});t.after(()=>c.close());
+  await c.request({kind:'skills'});
+  const job=c.request({kind:'skills'}).then(x=>x,e=>e);await new Promise(resolve=>setImmediate(resolve));
+  await pause(20);const end=Date.now()+400;while(Date.now()<end){}
+  const result=await job;assert.ok(Array.isArray(result.items),'expected a result, got '+result?.message);assert.equal(c.state().fault,null);assert.equal(c.state().workersCreated,1);
+});
+
+test('transient worker stall times out, then a later request recovers with one fresh worker and no controller restart', async t => {
+  const f=fixture(t);fs.writeFileSync(path.join(f.workspace,'notes.md'),'Maximum group size is eight.',{mode:0o600});
+  let created=0;const logs=[];
+  const c=createDiscoveryCoordinator(f.config,{timeoutMs:150,retryMs:100,log:x=>logs.push(x),workerFactory:(url,options)=>new Worker(++created===1?new URL('./fixtures/discovery-stall-worker.mjs',import.meta.url):url,options)});t.after(()=>c.close());
+  const search={kind:'search_text',scope:'workspace',args:{query:'group size'}};
+  await assert.rejects(c.request(search),e=>e.code==='DISCOVERY_TIMEOUT'&&!/controller restart/.test(e.message));
+  assert.equal(logs.length,1);assert.match(logs[0],/kind=search_text/);assert.doesNotMatch(logs[0],/group size/);
+  await assert.rejects(c.request(search),/timed out/);assert.equal(created,1,'no replacement during backoff or before the stalled worker exits');
+  await until(()=>c.state().liveWorkers===0&&c.state().fault===null);
+  const recovered=await c.request(search);assert.equal(recovered.matches.length,1);assert.equal(created,2);assert.equal(c.state().consecutiveFailures,0);assert.equal(c.state().liveWorkers,1);
+  assert.equal(c.skillsSnapshot().status==='unavailable',false);
+});
+
+test('a terminated worker that never exits keeps discovery unavailable and never starts a second worker', async () => {
+  let created=0;
+  class StuckWorker extends EventEmitter { unref(){} postMessage(){} terminate(){return new Promise(()=>{});} }
+  const c=createDiscoveryCoordinator({},{timeoutMs:20,retryMs:1,log:()=>{},workerFactory:()=>{created++;return new StuckWorker();}});
+  try {
+    await assert.rejects(c.request({kind:'skills'}),/timed out/);await pause(30);
+    for(let n=0;n<20;n++){c.skillsSnapshot();await assert.rejects(c.request({kind:'file',path:'.'}),/timed out/);}
+    assert.equal(created,1);assert.equal(c.state().liveWorkers,1);assert.equal(c.skillsSnapshot().status,'unavailable');
+  } finally {c.close();}
+});
