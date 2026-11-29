@@ -50,13 +50,13 @@ const files = [
   "tests/desktop-text-contract.test.mjs",
   "tests/desktop-verification.test.mjs",
   "tests/empty-completion-retry.test.mjs",
-  "tests/host-platform.test.mjs",
   "tests/image-analysis-contract.test.mjs",
-  "tests/optional-desktop.test.mjs",
 ];
 // Portable installation tests create local listeners and sockets, so they run without the no-network preload, as in CI.
 const portableFiles = [
   "tests/setup.test.mjs",
+  "tests/host-platform.test.mjs",
+  "tests/optional-desktop.test.mjs",
   "tests/portable-desktop.test.mjs",
 ];
 const temporary = fs.mkdtempSync(path.join(
