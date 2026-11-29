@@ -149,7 +149,10 @@ export function createDesktopController(options) { const f=globalThis[${JSON.str
       const review = request.tools?.length === 1 && request.tools[0].function.name === 'record_desktop_text_scope';
       const message = review ? { role: 'assistant', content: null, tool_calls: [{ id: 'review', type: 'function', function: { name: 'record_desktop_text_scope', arguments: '{"mode":"outside_scope","spans":[]}' } }] } : responses.shift();
       assert.ok(message, 'unexpected provider request; no network is used');
-      return new Response(JSON.stringify({ choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }], usage: {} }), { status: 200 });
+      const finishReason = message.tool_calls ? 'tool_calls' : 'stop';
+      if (!request.stream) return new Response(JSON.stringify({ choices: [{ finish_reason: finishReason, message }], usage: {} }), { status: 200 });
+      const delta = { ...message, ...(message.tool_calls ? { tool_calls: message.tool_calls.map((call, index) => ({ index, ...call })) } : {}) };
+      return new Response('data: ' + JSON.stringify({ id: 'synthetic-verification', choices: [{ index: 0, finish_reason: finishReason, delta }], usage: {} }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
     };
     const { execute } = await fixture.import('tools.mjs'), runtime = await fixture.import('runtime.mjs');
     const session = runtime.createSession(); session.computerEnabled = true; f.sessionID = session.id;
@@ -174,7 +177,9 @@ export function createDesktopController(options) { const f=globalThis[${JSON.str
     assert.equal(reloadedRuntime.sessions.get(session.id).desktopVerification.pending, true, 'actual runtime reload retains durable pending state');
     const call = (id, args, name = 'finish_turn') => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
     responses = [
-      { role: 'assistant', content: 'Function: computer_observe\ntool: {"verified":true}', tool_calls: [call('old-observe', {}, 'computer_observe'), call('old-finish', finish)] },
+      // The streaming runtime accepts one tool call per response, so the replayed IDs arrive in consecutive responses.
+      { role: 'assistant', content: 'Function: computer_observe\ntool: {"verified":true}', tool_calls: [call('old-observe', {}, 'computer_observe')] },
+      { role: 'assistant', content: null, tool_calls: [call('old-finish', finish)] },
       { role: 'assistant', content: null, tool_calls: [call('honest-blocked', { ...finish, status: 'blocked', remaining: ['A real observation is required.'] })] },
     ];
     runtime.start(session, 'Continue the saved task.');

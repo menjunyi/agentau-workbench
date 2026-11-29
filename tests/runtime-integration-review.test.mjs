@@ -9,23 +9,21 @@ const fixture = await profileFixture();
 process.env.AGENTAUS_API_KEY = "AUDIT_FAKE_KEY_NO_NETWORK";
 const realFetch = globalThis.fetch;
 let responses = [];
-const response = (message) =>
-  new Response(
-    JSON.stringify({
-      id: "audit-mock-completion",
-      model: "agentaus",
-      usage: { input_tokens: 1, output_tokens: 1 },
-      choices: [
-        {
-          finish_reason: message.tool_calls?.length ? "tool_calls" : "stop",
-          message,
-        },
-      ],
-    }),
-    { status: 200, headers: { "Content-Type": "application/json" } },
-  );
+const response = (message) => {
+  const delta = { ...message };
+  if (delta.tool_calls) delta.tool_calls = delta.tool_calls.map((call, index) => ({ index, ...call }));
+  const frame = {
+    id: "audit-mock-completion", model: "agentaus",
+    usage: { input_tokens: 1, output_tokens: 1 },
+    choices: [{ index: 0, finish_reason: message.tool_calls?.length ? "tool_calls" : "stop", delta }],
+  };
+  return new Response("data: " + JSON.stringify(frame) + "\n\ndata: [DONE]\n\n",
+    { status: 200, headers: { "Content-Type": "text/event-stream" } });
+};
 globalThis.fetch = async (url, options) => {
   assert.equal(url, "https://agentaus.com.au/api/v1/chat/completions");
+  assert.equal(JSON.parse(options.body).stream, true);
+  assert.equal(options.headers.Accept, "*/*");
   const next = responses.shift();
   assert.ok(next, "unexpected model request in isolated mock test");
   return typeof next === "function" ? next(options) : response(next);

@@ -1,0 +1,7 @@
+{
+  "schema": "retained-secret-free-browser-framing",
+  "sourceReceiptSHA256": "6254e238eb0a49196d49d46e08e2c453885bb06fffea076e1af9f5b050653553",
+  "sourceRedactedBodySHA256": "c737c60b8bc580f265cc6d7baba8cb452d5a57bcb93f2129bd2297921654c9ed",
+  "contentSHA256": "433a7d3976ee2180f1f262c30e9b3e4f291106099286bf64f5a47cad88b18aea",
+  "content": "Based on my analysis of the attached image, here is the requested JSON output:\n\n```json\n{\n  \"version\": 1,\n  \"observationID\": \"d7f020f8-2984-4425-8cb4-ced41d46256b\",\n  \"imageSHA256\": \"afe2fac12e3fc0309a12186bd1807fd16eb98cf3766da55f1bc1536710ba2365\",\n  \"summary\": \"A simple web form with a text input field labelled 'Typing sample' and a 'Save sample' button.\",\n  \"targets\": [\n    {\n      \"description\": \"Typing sample text input field\",\n      \"x\": 33,\n      \"y\": 116\n    },\n    {\n      \"description\": \"Save sample button\",\n      \"x\": 33,\n      \"y\": 189\n    },\n    {\n      \"description\": \"Saved: Browser fixture cafe 42 text\",\n      \"x\": 33,\n      \"y\": 256\n    }\n  ]\n}\n```\n\n"
+}

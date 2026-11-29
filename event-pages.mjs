@@ -1,3 +1,6 @@
+import { projectNotesState } from "./project-notes.mjs";
+import { shellState } from "./shell-capability.mjs";
+
 export const DEFAULT_EVENT_LIMIT = 100;
 export const MAX_EVENT_LIMIT = 500;
 
@@ -57,6 +60,12 @@ export function sessionSummary(session) {
   if (!session || typeof session.id !== "string")
     throw new TypeError("A session must have a string ID");
   const events = Array.isArray(session.events) ? session.events : [];
+  const latestUser = events.findLast(event => event?.type === "user");
+  const latestContent = latestUser?.detail?.content;
+  const latestTask = typeof latestContent === "string" ? {
+    eventId: validID(latestUser.id) ? latestUser.id : null,
+    preview: latestContent.replace(/\s+/g, " ").trim().slice(0, 160),
+  } : null;
   return {
     id: session.id,
     title: session.title,
@@ -64,11 +73,15 @@ export function sessionSummary(session) {
     error: session.error ?? null,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
+    latestTask,
     loadedSkills: copy(session.loadedSkills, []),
     projectRules: (session.projectRules || []).map(({ name, sha256 }) => ({ name, sha256 })),
     usage: copy(session.usage, { input: 0, output: 0, requests: 0 }),
     settings: copy(session.settings, {}),
     computerEnabled: session.computerEnabled === true,
+    browserEnabled: session.browserEnabled === true,
+    projectNotes: projectNotesState(session),
+    shell: shellState(session),
     eventCount: events.length,
     activity: turnActivity(events),
     oldestId: boundary(events, false),

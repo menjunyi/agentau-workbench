@@ -19,7 +19,12 @@ const envelope = (message, finishReason = message.tool_calls?.length ? 'tool_cal
   id: randomUUID(), choices: [{ finish_reason: finishReason, message }], usage,
 });
 const empty = () => envelope({ role: 'assistant', content: '', tool_calls: [] }, 'stop', { input_tokens: 17, output_tokens: 0 });
-const response = value => new Response(JSON.stringify(value), { status: 200 });
+const response = (value, request) => {
+  if (!request?.stream) return new Response(JSON.stringify(value), { status: 200 });
+  const frame = { id: value.id, usage: value.usage, choices: value.choices.map((choice, index) => ({ index, finish_reason: choice.finish_reason,
+    delta: { ...choice.message, ...(Array.isArray(choice.message.tool_calls) ? { tool_calls: choice.message.tool_calls.length ? choice.message.tool_calls.map((call, i) => ({ index: i, ...call })) : undefined } : {}) } })) };
+  return new Response('data: ' + JSON.stringify(frame) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+};
 const config = path.join(source.engine, 'config.mjs');
 fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('export const DESKTOP_AVAILABLE = DESKTOP_CAPABILITY.available === true;', 'export const DESKTOP_AVAILABLE = true;'));
 const controller = path.join(source.engine, 'desktop-controller.mjs');
@@ -57,7 +62,7 @@ globalThis.fetch = async (url, options) => {
   requests.push(request);
   const next = queue.shift(); assert.ok(next, 'unexpected extra primary call; real network is never used');
   const value = typeof next === 'function' ? await next(request, options) : next;
-  return value instanceof Response ? value : response(value);
+  return value instanceof Response ? value : response(value, request);
 };
 process.env.AGENTAUS_API_KEY = 'SYNTHETIC_NO_NETWORK';
 const runtime = await source.import('runtime.mjs');

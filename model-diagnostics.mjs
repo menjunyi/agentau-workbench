@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { safeStreamReceipt } from "./completion-stream.mjs";
 
 const knownTools = new Set(["environment_info", "replace_lines", "list_files", "search_files", "search_text", "read_file", "read_lines", "write_file", "edit_file", "shell", "process_status", "stop_process", "list_skills", "load_skill", "finish_turn", "record_progress", "computer_observe", "computer_action"]);
 const toolTypes = new Set(["function", "agentaus_web_search", "agentaus_web_fetch", "agentaus_image_analyse"]);
@@ -98,7 +99,7 @@ function providerFrame(response, context) {
   result.extraFields = shape(extra, context);
   return result;
 }
-export function recordModelFailure({ stateDirectory, reason, response, rawText, request, status, elapsedMs, redact = String }) {
+export function recordModelFailure({ stateDirectory, reason, response, rawText, request, status, elapsedMs, transport, redact = String }) {
   const configured = path.resolve(stateDirectory), base = fs.realpathSync(configured), st = fs.lstatSync(configured);
   if (base !== configured || st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o777) !== 0o700 || st.uid !== process.getuid()) throw Error("Diagnostic state is not a canonical owner-only directory");
   const directory = path.join(base, "model-failures");
@@ -107,6 +108,18 @@ export function recordModelFailure({ stateDirectory, reason, response, rawText, 
   if (fs.realpathSync(directory) !== directory) throw Error("Diagnostic directory path changed");
   const choice = response?.choices?.[0], message = choice?.message;
   const record = { version: 2, time: new Date().toISOString(), category: reasons.has(reason) ? reason : "invalid_completion", status: Number.isSafeInteger(status) && status >= 100 && status <= 599 ? status : null, elapsedMs: Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs <= 86400000 ? Math.round(elapsedMs) : null, request: safeRequest(request), observed: { responseBytes: typeof rawText === "string" ? Buffer.byteLength(rawText) : null, responseBytesUnit: "decoded-text-reencoded-as-utf8-not-compressed-wire", contentType: kind(message?.content), contentUnits: typeof message?.content === "string" ? message.content.length : null, toolCallsType: kind(message?.tool_calls), toolCallsCount: Array.isArray(message?.tool_calls) ? message.tool_calls.length : null, finishReason: finishes.has(choice?.finish_reason) ? choice.finish_reason : null, usage: tokenUsage(response?.usage) }, rawResponseText: null, capturePolicy: "closed structural projection; arbitrary values, unknown keys and text are represented only by type/count/length/hash", redactedFrameSHA256: typeof rawText === "string" ? hash(redact(rawText)) : null, noAdditionalRequest: true, localActionExecutedByDiagnostic: false, providerToolExecution: "not_inferred" };
+  if (transport !== undefined) {
+    record.transport = safeStreamReceipt(transport);
+    // Stream transport has its own bounded byte capture, not a whole-body assertion.
+    record.observed.responseBytes = null;
+    record.observed.responseBytesUnit = null;
+    record.redactedFrameSHA256 = null;
+    if (typeof rawText === "string") record.capturedResponseText = {
+      scope: record.transport.bodyReadToEOF === true ? "complete-http-error-body" : "bounded-http-error-prefix",
+      decodedTextReencodedUTF8Bytes: Buffer.byteLength(rawText),
+      redactedTextSHA256: hash(redact(rawText)),
+    };
+  }
   let encoded;
   for (const options of [{ nodes: 128, choiceLimit: 8, toolLimit: 16 }, { nodes: 32, choiceLimit: 2, toolLimit: 4 }, { nodes: 0, choiceLimit: 1, toolLimit: 1 }]) {
     const context = { ...options, redact, truncated: false };

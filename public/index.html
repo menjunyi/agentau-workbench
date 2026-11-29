@@ -3,103 +3,178 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#030b14" />
     <title>AgentAU Workbench · Local workbench</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <div class="shell">
-      <aside>
+    <div class="bg-glow" aria-hidden="true"></div>
+    <div id="shell" class="shell" data-view="task">
+      <aside id="session-panel" aria-label="Sessions">
         <a class="brand" href="/"
-          ><img src="/mark.svg" alt="AgentAU" /><span
+          ><img src="/mark.svg" alt="" /><span
             >AgentAU<small>Local workbench</small></span
           ></a
-        ><button id="new" class="secondary">New session</button>
+        >
+        <div class="aside-head">
+          <h2>Sessions</h2>
+          <button id="new" class="outline" type="button">+ New session</button>
+        </div>
         <nav id="sessions" aria-label="Sessions"></nav>
         <div class="aside-footer">
-          Build with models and local tools<br /><span>Agentaus only · Independent projects</span>
+          Agentaus only · Independent projects
         </div>
       </aside>
       <main>
         <header>
-          <div>
-            <h1 id="title">Project session</h1>
-            <p id="provider">Connecting to the local service…</p>
+          <div class="header-top">
+            <div class="header-copy">
+              <p class="project-line"><span class="live-dot" aria-hidden="true"></span><span id="project"></span></p>
+              <h1 id="title">Project session</h1>
+            </div>
+            <div class="header-actions">
+              <span id="status" role="status" data-tone="idle">Loading</span>
+              <button type="button" id="stop" class="danger">Stop</button>
+            </div>
           </div>
-          <span id="status" role="status">Loading</span>
+          <nav class="view-tabs" role="tablist" aria-label="Workbench views">
+            <button type="button" role="tab" id="view-tab-task" data-view="task" aria-selected="true" aria-controls="view-task">Task</button
+            ><button type="button" role="tab" id="view-tab-activity" data-view="activity" aria-selected="false" aria-controls="view-activity">Activity</button
+            ><button type="button" role="tab" id="view-tab-files" data-view="files" aria-selected="false" aria-controls="view-files">Files</button
+            ><button type="button" role="tab" id="view-tab-settings" data-view="settings" aria-selected="false" aria-controls="view-settings">Settings</button
+            ><button type="button" role="tab" id="view-tab-sessions" class="mobile-only" data-view="sessions" aria-selected="false" aria-controls="session-panel">Sessions</button>
+          </nav>
         </header>
-        <div id="activity" role="status"></div>
-        <section class="context">
-          <div><label>Workspace</label><span id="project" style="overflow-wrap:anywhere"></span><code id="workspace"></code></div>
-          <div><label>Read-only reference</label><code id="reference"></code></div>
-          <div><label>Project rules</label><span id="rules">None</span></div>
-          <div>
-            <label>Loaded skills</label><span id="loaded">None</span
-            ><select id="skill" aria-label="Load a skill">
-              <option value="">Load a skill…</option>
-            </select>
-          </div>
-        </section>
-        <section class="settings" aria-label="Session settings">
-          <label
-            >Output limit
-            <input
-              id="maxTokens"
-              type="number"
-              value="16384"
-              min="512"
-              max="32768" /></label
-          ><label
-            >Reasoning
-            <select id="effort">
-              <option>none</option>
-              <option>low</option>
-              <option>high</option>
-            </select></label
-          ><label
-            >Round limit
-            <input
-              id="maxSteps"
-              type="number"
-              value="80"
-              min="1"
-              max="200" /></label
-          ><label><input id="computer" type="checkbox" /> Desktop control</label
-          ><button id="permissions" class="quiet" type="button">Desktop permissions</button
-          ><span>Observation: required AgentAU image analysis and raw OS target geometry; acceptance pending</span
-          ><button id="compact" class="quiet">Compact context</button>
-        </section>
+
         <div id="notice" role="status" hidden></div>
         <div id="error" role="alert" hidden></div>
-        <button id="older" class="quiet" hidden>Load earlier events</button>
-        <section id="conversation" aria-live="polite"></section>
+
+        <section id="view-task" class="view" role="tabpanel" aria-labelledby="view-tab-task">
+          <article class="card task-card">
+            <div class="card-head">
+              <h2>Task</h2>
+              <span id="task-meta"></span>
+            </div>
+            <p id="task-text" class="task-text"></p>
+          </article>
+          <article id="result-card" class="card result-card" data-tone="idle">
+            <div class="card-head">
+              <h2>Result</h2>
+              <span id="result-label" class="result-label"></span>
+            </div>
+            <div id="result-text" class="result-text"></div>
+            <div id="activity" role="status"></div>
+            <p class="card-foot">Every tool call and tool result is in the <button type="button" id="open-activity" class="link">Activity</button> view.</p>
+          </article>
+        </section>
+
+        <section id="view-activity" class="view" role="tabpanel" aria-labelledby="view-tab-activity" hidden>
+          <div class="view-head">
+            <h2>Activity</h2>
+            <div class="segmented" role="group" aria-label="Event detail">
+              <button type="button" id="raw-off" class="chip" aria-pressed="true">Readable</button
+              ><button type="button" id="raw-on" class="chip" aria-pressed="false">Raw records</button>
+            </div>
+          </div>
+          <button id="older" class="link" type="button" hidden>Load earlier events</button>
+          <section id="conversation" aria-live="polite" data-raw="false"></section>
+        </section>
+
+        <section id="view-files" class="view" role="tabpanel" aria-labelledby="view-tab-files" hidden>
+          <section class="card artifacts">
+            <div class="card-head">
+              <h2>Project files</h2>
+              <button id="refreshFiles" class="link" type="button">Refresh files</button>
+            </div>
+            <div id="files"></div>
+            <pre id="fileContent" hidden></pre>
+          </section>
+          <section class="card process-section">
+            <div class="card-head"><h2>Background processes</h2></div>
+            <div id="processes">None</div>
+          </section>
+        </section>
+
+        <section id="view-settings" class="view" role="tabpanel" aria-labelledby="view-tab-settings" hidden>
+          <section class="card context">
+            <div class="card-head"><h2>Project</h2></div>
+            <dl class="facts">
+              <dt>Workspace</dt><dd><code id="workspace"></code></dd>
+              <dt>Read-only reference</dt><dd><code id="reference"></code></dd>
+              <dt>Service</dt><dd id="provider">Connecting to the local service…</dd>
+              <dt>Project rules</dt><dd id="rules">None</dd>
+              <dt>Loaded skills</dt><dd id="loaded">None</dd>
+            </dl>
+            <div class="setting-row skill-controls">
+              <span class="setting-name">Load or reload a skill</span>
+              <div id="skill-picker" class="skill-picker" role="group" aria-label="Load or reload a skill"></div>
+            </div>
+          </section>
+
+          <section class="card settings" aria-label="Session settings">
+            <div class="card-head"><h2>Model and limits</h2></div>
+            <div class="setting-row">
+              <label class="field">Output limit
+                <input id="maxTokens" type="number" value="16384" min="512" max="32768" />
+              </label>
+              <label class="field">Round limit
+                <input id="maxSteps" type="number" value="80" min="1" max="200" />
+              </label>
+              <button id="save-numeric-settings" class="outline" type="button" disabled>Save limits</button>
+            </div>
+            <div id="effort-controls" class="effort-selector setting-row" role="group" aria-label="Reasoning" aria-describedby="effort-status">
+              <span id="effort-label" class="setting-name">Reasoning</span>
+              <button id="effort-none" class="chip effort-choice" type="button" aria-pressed="true">None</button>
+              <button id="effort-low" class="chip effort-choice" type="button" aria-pressed="false">Low</button>
+              <button id="effort-high" class="chip effort-choice" type="button" aria-pressed="false">High</button>
+              <span id="effort-status" role="status" hidden></span>
+            </div>
+            <div id="shell-controls" class="effort-selector setting-row" role="group" aria-labelledby="shell-label" aria-describedby="shell-status">
+              <span id="shell-label" class="setting-name">Shell tool</span>
+              <button type="button" id="shell-off" class="chip effort-choice" aria-pressed="false">Off</button>
+              <button type="button" id="shell-on" class="chip effort-choice" aria-pressed="true">On</button>
+              <span id="shell-status" role="status">The shell tool is enabled by default.</span>
+            </div>
+            <div id="project-notes-controls" class="effort-selector setting-row" role="group" aria-labelledby="project-notes-label" aria-describedby="project-notes-status">
+              <span id="project-notes-label" class="setting-name">Shared project notes</span>
+              <button type="button" id="project-notes-off" class="chip effort-choice" aria-pressed="true">Off</button>
+              <button type="button" id="project-notes-on" class="chip effort-choice" aria-pressed="false">On</button>
+              <span id="project-notes-status" role="status">Recording is off by default.</span>
+            </div>
+            <div class="setting-row">
+              <span class="setting-name">Context</span>
+              <button id="compact" class="outline" type="button">Compact context</button>
+            </div>
+          </section>
+
+          <section class="card settings" aria-label="Desktop and browser">
+            <div class="card-head"><h2>Desktop and browser</h2></div>
+            <div class="setting-row">
+              <label class="check"><input id="computer" type="checkbox" /> Desktop control</label>
+              <button id="permissions" class="outline" type="button">Desktop permissions</button>
+            </div>
+            <p id="desktop-note" class="setting-note">Observation: required AgentAU image analysis and raw OS target geometry; acceptance pending</p>
+            <div class="setting-row">
+              <label class="check browser-opt-in"><input id="browser" type="checkbox" /> Isolated preview browser</label>
+              <button id="close-browser" class="outline" type="button">Close preview browser</button>
+            </div>
+            <p id="browser-state" class="setting-note" role="status">Isolated preview browser is closed</p>
+          </section>
+        </section>
+
         <form id="composer">
-          <label for="prompt">Describe your task to AgentAU</label
+          <label for="prompt">New task for AgentAU</label
           ><textarea
             id="prompt"
-            placeholder="For example: read the requirements index, create a coverage checklist, and implement the first working module. Shift+Enter for a new line; Ctrl/⌘+Enter to send."
-            rows="3"
+            placeholder="Describe what AgentAU should do in this project. Shift+Enter for a new line; Ctrl/⌘+Enter to send."
+            rows="2"
           ></textarea>
           <div class="compose-footer">
             <span id="usage"></span>
-            <div>
-              <button type="button" id="stop" class="secondary">Stop</button
-              ><button id="send" type="submit">Send task</button>
-            </div>
+            <button id="send" class="primary" type="submit">Send task</button>
           </div>
         </form>
-        <section class="artifacts">
-          <div>
-            <h2>Project files</h2>
-            <button id="refreshFiles" class="quiet">Refresh files</button>
-          </div>
-          <div id="files"></div>
-          <pre id="fileContent" hidden></pre>
-        </section>
-        <section class="process-section">
-          <h2>Background processes</h2>
-          <div id="processes">None</div>
-        </section>
       </main>
     </div>
     <script type="module" src="/app.js"></script>
